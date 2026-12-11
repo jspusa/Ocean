@@ -41,11 +41,14 @@ async function main() {
     });
     const errors = [], network = [];
     const page = await context.newPage();
+    if (software) page.setDefaultTimeout(120000);
     page.on('pageerror', error => errors.push(error.message));
     page.on('request', request => { if (/^https?:/.test(request.url())) network.push(request.url()); });
     await page.goto(pathToFileURL(path.resolve(__dirname, '../../standalone.html')).href);
     await waitForWelcome(page);
+    console.log('PASS offline file opened with save ownership');
     await page.locator('#shipSettings').click();
+    if (software) await page.locator('#qualityPreset').selectOption('0');
     await page.locator('.settings-advanced > summary').click();
     await openChooserWithKeyboard(page, '[data-volume="breath"]', 'localMusic');
     await page.locator('#closePanel').click();
@@ -59,6 +62,7 @@ async function main() {
     await page.keyboard.press('b');
     await openChooserWithKeyboard(page, '#exportSave', 'importSave');
     await page.locator('#closePanel').click();
+    console.log('PASS three native file pickers opened with the keyboard');
     const saved = await page.evaluate(() => {
       if (!oceanSaveSession.writable || !saveVoyage()) return null;
       return JSON.parse(localStorage.getItem(VOYAGE_KEY));
@@ -67,8 +71,11 @@ async function main() {
     await page.reload();
     await waitForWelcome(page);
     assert.equal(await page.evaluate(() => voyage.state.dives), saved.dives);
+    if (software) assert.equal(await page.evaluate(() => settings.quality), 0);
+    console.log('PASS offline reload retained the previous dive and its settings');
     await page.locator('#shipContinue').click();
     await page.waitForFunction(() => active);
+    assert.equal(await page.evaluate(() => voyage.state.dives), saved.dives, 'Continuing must resume the existing dive');
     assert.deepEqual(errors, []);
     assert.deepEqual(network, []);
     console.log('PASS offline game starts, saves, reloads and continues the dive without HTTP requests');
