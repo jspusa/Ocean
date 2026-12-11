@@ -29,8 +29,9 @@ jobs:
           node tests/parity/scene-partitions.cjs
       - name: Rebuild the website and offline edition
         run: |
+          sha256sum index.html src/config.js MANIFEST.json > "$RUNNER_TEMP/ocean-shipped.sha256"
           python3 build.py --pack-only
-          git diff --exit-code -- index.html src/config.js
+          sha256sum --check "$RUNNER_TEMP/ocean-shipped.sha256"
           python3 tests/parity/static_check.py
           node tests/parity/commercial-packaging.cjs
       - name: Exercise startup, progress recovery, observation and photography
