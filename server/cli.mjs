@@ -3,8 +3,8 @@ import { createOceanServer } from './server.mjs';
 
 let app;
 try {
-  const version = (await readFile(new URL('../VERSION', import.meta.url), 'utf8')).trim();
-  const contentVersion = process.env.OCEAN_CONTENT_VERSION || `ocean-${version}`;
+  const contentVersion = process.env.OCEAN_CONTENT_VERSION ??
+    'ocean-' + (await readFile(new URL('../VERSION', import.meta.url), 'utf8')).trim();
   const port = Number(process.env.OCEAN_PORT ?? 8787);
   const host = process.env.OCEAN_HOST || '127.0.0.1';
   const stateFile = process.env.OCEAN_STATE_FILE;

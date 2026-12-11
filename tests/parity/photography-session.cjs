@@ -57,6 +57,52 @@ async function fixture({empty=false,initialize=true,backing=null,productionSaves
 let checks=0,failures=0;
 async function check(name,fn){try{await fn();checks++;console.log('PASS '+name);}catch(error){failures++;console.error('FAIL '+name+'\n'+error.stack);}}
 (async()=>{
+ await check('a damaged import leaves the current voyage, journal, photographs and active dive intact',async()=>{
+  const f=await fixture({productionSaves:true});
+  f.run(voyageSource.slice(voyageSource.indexOf('function downloadSaveArchive('),voyageSource.indexOf('function renderPause(')));
+  f.run("oceanFeatures.register({id:'expedition',initial:()=>({mail:{}}),sanitize:()=>({mail:{}})}); active=true;");
+  const progress=f.context.$('saveImportProgress');
+  progress.showModal=()=>{progress.open=true;};progress.close=()=>{progress.open=false;};
+  f.context.$('saveImportMessage').focus=()=>{};
+  let departures=0,confirmations=0;f.context.confirm=()=>{confirmations++;return true;};
+  f.context.closePanel=()=>{};f.context.goHome=()=>{departures++;};
+  const original=plain(await f.api.exportArchive()),saved=[...f.storage],commits=f.counts.commits;
+  const base={format:'return-blue/save',version:1,voyage:{schema:1,features:{}},journal:{seen:[],photos:[]}};
+  const empty={schema:1,state:{schema:1,revision:0,film:[],album:[]},images:[]};
+  const malformed=[
+   {...base,journal:undefined},{...base,journal:{schema:2,seen:[]}},{...base,journal:{seen:'wrong'}},
+   {...base,journal:{photos:[{date:77}]}},{...base,journal:{photos:[photo(77),photo(77)]}},
+   {...base,journal:{photos:[{...photo(77),url:'data:image/jpeg;base64,broken'}]}},
+   {...base,journal:{photos:[metadata(77)]},photography:empty},
+   {...base,voyage:{schema:1,features:{photography:{...empty.state,film:[metadata(77)]}}},photography:empty},
+   {...base,photography:{...empty,state:{...empty.state,schema:2}}}
+  ];
+  for(const data of malformed){
+   f.context.file={size:100,text:async()=>JSON.stringify(data)};
+   await f.run('importSaveFile(file)');
+   assert.match(f.elements.get('toast').textContent,/未套用/);
+   assert.deepEqual([...f.storage],saved);assert.equal(f.counts.commits,commits);
+   assert.equal(departures,0);assert.equal(confirmations,0);
+  }
+  assert.deepEqual(plain(await f.api.exportArchive()),original);
+ });
+ await check('a rescue image is decoded before import can replace the working library',async()=>{
+  const f=await fixture(),before=f.counts.commits;
+  f.context.createImageBitmap=async()=>{throw new Error('Invalid image body');};
+  const archive={schema:1,state:{schema:1,revision:0,film:[],album:[]},images:[],recovery:photo(909)};
+  await assert.rejects(f.api.prepareImport(archive),/無法解碼/);
+  assert.equal(f.counts.commits,before);assert.equal(f.api.snapshot().recovery,false);
+  assert.equal((await f.api.exportArchive()).images[0].url,jpeg);
+ });
+ await check('legacy archive import keeps every valid original within album capacity',async()=>{
+  const f=await fixture({productionSaves:true});
+  f.run(voyageSource.slice(voyageSource.indexOf('function downloadSaveArchive('),voyageSource.indexOf('function renderPause(')));
+  const originals=Array.from({length:10},(_,i)=>photo(200+i));
+  f.context.archive={format:'return-blue/save',version:1,voyage:{schema:1,features:{}},journal:{seen:['chromis'],photos:originals}};
+  const checked=f.run('validateImport(archive)');
+  const prepared=await f.api.prepareImport(null,checked.photos);
+  assert.deepEqual(plain(prepared.photos.map(p=>[p.date,p.url])),originals.map(p=>[p.date,p.url]));
+ });
  await check('a committed original keeps its warning visible when either local progress save fails',async()=>{
   for(const failedKeys of [[VOYAGE_KEY],[STORE_KEY],[VOYAGE_KEY,STORE_KEY]]){
    const f=await fixture({productionSaves:true});f.hooks.failLocalWrite=key=>failedKeys.includes(key);
@@ -153,6 +199,35 @@ async function check(name,fn){try{await fn();checks++;console.log('PASS '+name);
  await check('durable recovery export skips an unsupported journal primary and preserves valid raw backup',async()=>{
   const f=await fixture(),backup={schema:1,seen:['chromis'],photos:[],log:[{text:'backup journal',date:2}],settings:{quality:1},originalNote:'preserve this field'};f.context.localStorage.setItem(STORE_KEY,JSON.stringify({...backup,schema:999,log:[{text:'unsupported primary',date:3}]}));f.context.localStorage.setItem(STORE_KEY+'.backup',JSON.stringify(backup));
   const prepared=await f.api.prepareImport({schema:1,state:{schema:1,revision:0,film:[],album:[]},images:[]});await prepared.commit(plan(f));assert.deepEqual(plain((await f.api.recoveryArchive()).journal),backup);
+ });
+ await check('a recovery export with an older metadata-only journal restores its authoritative photo originals',async()=>{
+  const f=await fixture();
+  assert.equal(await f.api.develop([101]),true);
+  // The previous journal still names an erased album photo. Its fallback can be
+  // older than the IndexedDB snapshot when a localStorage write fails.
+  const journal={schema:1,seen:[],log:[],settings:{},photos:[metadata(909)]};
+  f.context.localStorage.setItem(STORE_KEY,'{bad');
+  f.context.localStorage.setItem(STORE_KEY+'.backup',JSON.stringify(journal));
+  const empty={schema:1,state:{schema:1,revision:0,film:[],album:[]},images:[]};
+  const previous=await f.api.prepareImport(empty);
+  await previous.commit(plan(f));
+  const archive=plain(await f.api.recoveryArchive());
+  assert.deepEqual(archive.journal.photos.map(p=>p.date),[909]);
+  assert.deepEqual(archive.photography.images.map(p=>p.date),[101]);
+  const dest=await fixture({empty:true,productionSaves:true});
+  dest.run(voyageSource.slice(voyageSource.indexOf('function downloadSaveArchive('),voyageSource.indexOf('function renderPause(')));
+  dest.run("oceanFeatures.register({id:'expedition',initial:()=>({mail:{}}),sanitize:raw=>({mail:raw?.mail||{}})});renderer={resize(){}};");
+  Object.assign(dest.context,{file:{size:100,text:async()=>JSON.stringify(archive)},applyVisualSettings(){},oceanAudio:{tick(){}},renderShip(){}});
+  Object.assign(dest.context.$('saveImportProgress'),{showModal(){},close(){}});
+  dest.context.$('saveImportMessage').focus=()=>{};
+  await dest.run('importSaveFile(file)');
+  assert.equal(dest.elements.get('toast').textContent,'存檔已匯入。');
+  assert.deepEqual(plain((await dest.api.exportArchive()).images),archive.photography.images);
+  assert.deepEqual(dest.state().album.map(p=>[p.date,p.pinned]),[[101,true]]);
+  assert.deepEqual(JSON.parse(dest.storage.get(STORE_KEY)).photos.map(p=>p.date),[101]);
+  const manifest=archive.voyage.features.photography;
+  await assert.rejects(dest.api.prepareImport(archive.photography,[photo(909)],manifest),/缺少日誌/);
+  await assert.rejects(dest.api.prepareImport(archive.photography,journal.photos,{...manifest,revision:manifest.revision+1}),/缺少日誌/);
  });
  await check('a malformed legacy row cannot prevent valid stored and neighboring originals from loading',async()=>{
   const f=await fixture({initialize:false});f.context.persistent.photos.push(photo(202),{...photo(303),url:'data:image/jpeg;base64,broken'});await f.context.feature.init();assert.equal(f.api.snapshot().durable,true);const archive=await f.api.exportArchive();assert.deepEqual(plain(archive.images.map(p=>p.date)),[101,202]);assert.ok(archive.images.every(p=>p.url===jpeg));assert.match(f.api.snapshot().error,/舊照片|損壞/);

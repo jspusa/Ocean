@@ -70,6 +70,18 @@ check('an absent or unavailable unused gamepad cannot cancel independent native 
  const readPads=c.navigator.getGamepads;c.navigator.getGamepads=()=>{throw new Error('Gamepad service unavailable');};
  try{c.pollGamepad();assert.deepEqual(clone(c.stick),[.7,-.4]);assert.deepEqual(clone(c.lookStick),[.2,.1]);assert.equal(c.verticalInput,-1);}finally{c.navigator.getGamepads=readPads;}
 });
+check('starting an installed touch game respects the current orientation',()=>{
+ let feature,lockRequests=0;
+ const phone=vm.createContext({
+  oceanFeatures:{register(value){feature=value;}}, voyage:{state:{}}, toggleCruise(){},
+  navigator:{standalone:true}, matchMedia:()=>({matches:true}), document:{querySelector:()=>null}, $:()=>null,
+  screen:{orientation:{lock(){lockRequests++;return Promise.resolve();}}}, cancelAnimationFrame(){},requestAnimationFrame(){}
+ });
+ vm.runInContext(fs.readFileSync('src/mobile-controls.js','utf8'),phone);
+ feature.startDive();
+ assert.equal(lockRequests,0);
+ assert.equal(JSON.parse(fs.readFileSync('ocean.webmanifest','utf8')).orientation,'any');
+});
 console.log(`${count}/${count} surface control checks passed`);
 get('oceanSaveSession.close()');
 })().catch(error=>{console.error(error);process.exitCode=1;});

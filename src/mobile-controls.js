@@ -117,8 +117,8 @@ const oceanMobileUI = (() => {
     panelTitle('全螢幕與橫向顯示', '把瀏覽器介面留在海面上');
     const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     $('panelBody').innerHTML = `<section class="settings-section"><p class="panel-note">${ios
-      ? '目前這個 iPhone／iPad 瀏覽器不允許網頁直接進入全螢幕。請用 Safari 開啟本遊戲，選擇「分享」→「加入主畫面」，再從主畫面的 Ocean 圖示啟動，即可使用沒有 Safari 網址列的獨立視窗。若有「作為網頁 App 開啟」選項，請保持開啟。'
-      : '此視窗不支援全螢幕，或請求被瀏覽器拒絕。請改用一般瀏覽器開啟，而不是 App 內嵌視窗；也可以使用瀏覽器的「安裝應用程式／加入主畫面」。'}</p><p class="panel-note">支援方向鎖定的裝置會自動切換橫向。不支援時，請關閉系統直向鎖定並將手機橫放；網頁無法強制改變系統設定。</p><button id="displayDismiss" class="primary">返回遊戲 <span>↗</span></button></section>`;
+      ? '目前這個 iPhone／iPad 瀏覽器不允許網頁直接進入全螢幕。請用 Safari 開啟本遊戲，選擇「分享」→「加入主畫面」，再從主畫面的「重返蔚藍」圖示啟動，即可使用沒有 Safari 網址列的獨立視窗。若有「作為網頁 App 開啟」選項，請保持開啟。'
+      : '此視窗不支援全螢幕，或請求被瀏覽器拒絕。請改用一般瀏覽器開啟，而不是 App 內嵌視窗；也可以使用瀏覽器的「安裝應用程式／加入主畫面」。'}</p><p class="panel-note">直向、橫向都能遊玩。需要橫向時可選「橫向顯示」或「全螢幕」。若瀏覽器未能轉向，可關閉系統直向鎖定後將手機橫放。</p><button id="displayDismiss" class="primary">返回遊戲 <span>↗</span></button></section>`;
     $('displayDismiss').onclick = closePanel;
   }
 
@@ -235,7 +235,7 @@ const oceanMobileUI = (() => {
   oceanFeatures.register({
     id: 'mobileControls', initial: () => ({}), sanitize: () => ({}), init,
     renderPanel(type) { if (type !== 'mobileDisplay') return false; renderDisplayHelp(); return true; },
-    startDive() { resetBoost(); updateInstructions(); if (standalone()) void lockLandscape(); },
+    startDive() { resetBoost(); updateInstructions(); },
     endDive: resetBoost, panelChanged: resetBoost, photoOpened: resetBoost,
     reset: resetBoost, afterCamera: paintBoost
   });

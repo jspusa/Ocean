@@ -250,10 +250,11 @@ async function remoteView(viewer,source,label){
 async function unavailable(c){
  stage='unconfigured-public-origin';await c.page.goto(c.origin);await c.boot();
  check('public game allocates no socket or companion before opening the room panel',c.sockets.size===0&&(await c.state()).batches.length===0);
+ check('public room entry displays availability before selection',/尚未開放/.test(await c.page.locator('#welcome [data-feature="multiplayer"]:visible').textContent()));
  await c.openRoom();await pause(900);
  check('unconfigured public UI truthfully disables rooms without opening any socket',c.sockets.size===0&&/尚未開放/.test(await c.page.locator('#roomStatus').textContent())&&await c.page.locator('#roomCreate, #roomRequest, input[type="url"]').count()===0&&(await c.state()).batches.length===0);
- await c.shot('unavailable');await c.press('#closePanel');await c.press('#startBtn');await c.wait(()=>active&&!modal);
- check('normal single-player start keeps automatic quality without a room service',await c.read(()=>active&&settings.adaptive)&&c.sockets.size===0&&(await c.state()).batches.length===0);
+ await c.shot('unavailable');await c.press('#roomSoloDive');await c.wait(()=>active&&!modal);
+ check('single-player action in the unavailable room panel starts a dive without a room service',await c.read(()=>active&&settings.adaptive)&&c.sockets.size===0&&(await c.state()).batches.length===0);
  await c.shot('single-player');check('unconfigured public gameplay has no uncaught JavaScript errors',errors.length===0,errors);stage='complete';
 }
 async function run(){

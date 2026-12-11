@@ -1,13 +1,30 @@
 {
   "id": "./",
-  "name": "重返蔚藍 · Ocean",
-  "short_name": "Ocean",
+  "name": "重返蔚藍 · Return to the Blue",
+  "short_name": "重返蔚藍",
   "lang": "zh-Hant",
   "start_url": "./?app=1",
   "scope": "./",
   "display": "standalone",
-  "display_override": ["fullscreen", "standalone"],
-  "orientation": "landscape",
+  "display_override": [
+    "fullscreen",
+    "standalone"
+  ],
+  "orientation": "any",
   "background_color": "#051e29",
-  "theme_color": "#031329"
+  "theme_color": "#031329",
+  "icons": [
+    {
+      "src": "assets/ocean-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/ocean-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
 }
