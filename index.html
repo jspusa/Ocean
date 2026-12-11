@@ -25,22 +25,22 @@ SOFTWARE.
 Scientific accuracy and real-world dive planning are outside this concept
 prototype's scope. External reference pages remain subject to their own terms.
 -->
-<html lang="zh-Hant" data-version="0.18.55">
+<html lang="zh-Hant" data-version="0.18.56">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#031329"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="description" content="重返蔚藍：從珊瑚礁一路游向深海海溝，與巨鯨和深海生物相遇。自由探索的 3D 海洋世界。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2715%27 fill=%27%23082f3b%27/%3E%3Cpath d=%27M13 25c12-13 25 13 38 0M13 39c12-13 25 13 38 0%27 fill=%27none%27 stroke=%27%23d1e6cc%27 stroke-width=%274%27 stroke-linecap=%27round%27/%3E%3C/svg%3E">
 <title>重返蔚藍 · 自由入海</title>
-<link rel="stylesheet" href="src/style.css?v=0.18.55">
-<link rel="stylesheet" href="src/mobile-controls.css?v=0.18.55">
-<link rel="manifest" href="ocean.webmanifest?v=0.18.55">
+<link rel="stylesheet" href="src/style.css?v=0.18.56">
+<link rel="stylesheet" href="src/mobile-controls.css?v=0.18.56">
+<link rel="manifest" href="ocean.webmanifest?v=0.18.56">
 </head>
 <body>
-<canvas id="ocean" tabindex="0" aria-label="可互動的三維海底場景" aria-describedby="playInstructions"></canvas>
+<canvas id="ocean" inert tabindex="0" aria-label="可互動的三維海底場景" aria-describedby="playInstructions"></canvas>
 <p id="playInstructions" class="sr">WASD 游動，E 上浮，Q 下潛，按住滑鼠拖曳環視。點一下生物觀察，點空白處取消。空白鍵拍照，V 切換視角，Esc 暫停。觸控裝置使用左搖桿游動、拖曳畫面環視，箭頭按鈕調整深度。</p>
 <button id="cinematicExit" aria-label="恢復介面">顯示介面</button><div id="vignette"></div><div id="flash"></div><div id="toast" role="status" aria-live="polite"></div>
 <div id="loading" role="status" aria-live="polite"><div class="loader-mark">≈</div><div>正在走進那片海</div><small id="loadDetail">讓光、潮汐與生命回到水裡</small><div class="loadtrack"><i></i></div></div>
-<section id="welcome" class="welcome ship-screen ocean-welcome" aria-label="重返蔚藍，自由探索海洋">
+<section id="welcome" inert class="welcome ship-screen ocean-welcome" aria-label="重返蔚藍，自由探索海洋">
  <header class="welcome-top"><div class="brand"><span class="brandmark" aria-hidden="true">≈</span><div>重返蔚藍<small>RETURN TO THE BLUE</small></div></div><span class="edition">AN OPEN OCEAN</span></header>
  <div class="hero"><div class="eyebrow">一片海，任你遨遊</div><h1>往海的<br><span>更深處。</span></h1><p class="hero-copy">從珊瑚礁游向海溝，與巨鯨同行。<br>放慢呼吸，整片海都在眼前。</p><div class="hero-actions"><button id="startBtn" class="primary" disabled>入海 <span aria-hidden="true">↗</span></button></div><button id="shipContinue" class="textbtn ship-continue hidden">繼續上次探索</button><p class="intro-controls" id="introControls">WASD 游動 · 拖曳環視 · E／Q 浮潛</p></div>
  <div class="welcome-quiet-note" aria-hidden="true"><span></span>戴上耳機，聽海。</div>
@@ -72,68 +72,69 @@ prototype's scope. External reference pages remain subject to their own terms.
 <div id="scrim" class="hidden"></div>
 <aside id="panel" class="hidden" aria-modal="true" role="dialog" aria-labelledby="panelTitle"><div class="panel-head"><div><div class="eyebrow" id="panelKicker">FIELD NOTES</div><h2 id="panelTitle">海洋圖鑑</h2></div><button id="closePanel" class="icon-btn" aria-label="關閉視窗">×</button></div><div id="panelBody"></div></aside>
 <div id="photoViewer" class="hidden" role="dialog" aria-modal="true" aria-label="照片預覽"><button id="closePhoto" class="icon-btn" aria-label="關閉照片">×</button><img id="photoImage" alt="你拍攝的遊戲海底畫面"><div><button id="savePhoto" class="primary">儲存照片 ↗</button><span>遊戲截圖 · 非實景照片</span></div></div>
-<div id="errorBox" class="hidden" role="alert"><h2 id="errorTitle">這個視窗無法啟動 3D</h2><p id="errorMessage">請使用支援 WebGL 2 的瀏覽器，並開啟硬體加速。</p><p>省電模式會減少畫面負擔，仍會自動調整解析度。若在應用程式內預覽，請改用一般瀏覽器開啟。</p><div class="recovery-actions"><button id="errorSafeRestart" onclick="restartLowPower()" class="primary">以省電畫質重新啟動</button><button id="errorRetry" onclick="location.reload()">重新嘗試</button><button id="errorExportSave" onclick="exportRecoverySave()" hidden>匯出航程備份</button></div><p id="errorRecoveryStatus" role="status" aria-live="polite"></p></div>
-<noscript>此海底漫遊需要 JavaScript。請使用允許執行 JavaScript 的瀏覽器開啟。</noscript>
+<dialog id="errorBox" class="hidden" aria-labelledby="errorTitle" aria-describedby="errorMessage"><h2 id="errorTitle">遊戲未能完整載入</h2><p id="errorMessage">部分遊戲程式未能載入。請確認網路連線，再按「重新嘗試」。</p><p id="errorGraphicsHint" hidden>省電模式會減少畫面負擔，仍會自動調整解析度。若在應用程式內預覽，請改用一般瀏覽器開啟。</p><div class="recovery-actions"><button id="errorSafeRestart" hidden class="primary">以省電畫質重新啟動</button><button id="errorRetry">重新嘗試</button><button id="errorExportSave" hidden>匯出航程備份</button></div><p id="errorRecoveryStatus" role="status" aria-live="polite"></p></dialog>
+<noscript><style>body > :not(noscript){display:none!important}body{padding:2rem;overflow:auto}</style><h1>重返蔚藍</h1><p>這款海洋探索遊戲需要 JavaScript。請在瀏覽器啟用 JavaScript，再重新整理。</p></noscript>
 <dialog id="saveSessionGate" aria-labelledby="saveSessionTitle" aria-describedby="saveSessionMessage"><h2 id="saveSessionTitle">航程正在另一個分頁使用</h2><p id="saveSessionMessage"></p><div class="recovery-actions"><button id="saveSessionRetry" class="primary">重新讀取航程</button><button id="saveSessionExport" hidden>匯出本頁備份</button></div><p id="saveSessionStatus" role="status" aria-live="polite"></p></dialog>
 <button id="saveHealthNotice" hidden aria-label="檢查尚未保存的成果"><span id="saveHealthLabel" aria-live="polite"></span> · 處理</button>
 <dialog id="saveLoadGate" aria-labelledby="saveLoadTitle" aria-describedby="saveLoadMessage"><h2 id="saveLoadTitle">先保留你的舊航程</h2><p id="saveLoadMessage">航程或圖鑑的主檔與備份未能讀取，已停止自動保存與入海，避免用空進度覆蓋舊資料。請重新讀取，或匯入你先前匯出的完整存檔。</p><div class="recovery-actions"><button id="saveLoadRetry" class="primary">重新讀取</button><button id="saveLoadChoose">匯入完整存檔</button><button id="saveLoadRaw">下載原始航程資料</button><input id="saveLoadImport" type="file" accept="application/json,.json" hidden></div><p>原始資料下載保留無法解析的文字，<strong>不含照片原圖</strong>，供後續救援；不能直接匯入。請勿清除網站資料。</p><p id="saveLoadStatus" role="status" aria-live="polite"></p></dialog>
 <dialog id="saveImportProgress" aria-labelledby="saveImportTitle" aria-describedby="saveImportMessage"><h2 id="saveImportTitle">正在匯入航程</h2><p id="saveImportMessage" role="status" tabindex="-1">正在核對原圖與保存進度，請稍候。完成後會自動返回。</p></dialog>
-<script src="src/config.js?v=0.18.55"></script>
-<script src="src/engine.js?v=0.18.55"></script>
-<script src="src/world.js?v=0.18.55"></script>
-<script src="src/reef_detail.js?v=0.18.55"></script>
-<script src="src/next_reef.js?v=0.18.55"></script>
-<script src="src/individuals.js?v=0.18.55"></script>
-<script src="src/open_world.js?v=0.18.55"></script>
-<script src="src/trench.js?v=0.18.55"></script>
-<script src="src/fauna.js?v=0.18.55"></script>
-<script src="src/cetaceans.js?v=0.18.55"></script>
-<script src="src/abyss_fauna.js?v=0.18.55"></script>
-<script src="src/trench_fauna.js?v=0.18.55"></script>
-<script src="src/fauna_world.js?v=0.18.55"></script>
-<script src="src/cetacean_world.js?v=0.18.55"></script>
-<script src="src/regions.js?v=0.18.55"></script>
-<script src="src/abyss_world.js?v=0.18.55"></script>
-<script src="src/trench_world.js?v=0.18.55"></script>
-<script src="src/pelagic_life.js?v=0.18.55"></script>
-<script src="src/reef_fauna.js?v=0.18.55"></script>
-<script src="src/oarfish.js?v=0.18.55"></script>
-<script src="src/frilled_shark.js?v=0.18.55"></script>
-<script src="src/frilled_shark_world.js?v=0.18.55"></script>
-<script src="src/barreleye.js?v=0.18.55"></script>
-<script src="src/barreleye_world.js?v=0.18.55"></script>
-<script src="src/tripod_fish.js?v=0.18.55"></script>
-<script src="src/dumbo_octopus.js?v=0.18.55"></script>
-<script src="src/abyss_community.js?v=0.18.55"></script>
-<script src="src/barramundi.js?v=0.18.55"></script>
-<script src="src/rock_contact.js?v=0.18.55"></script>
-<script src="src/player_contact.js?v=0.18.55"></script>
-<script src="src/scene_stream.js?v=0.18.55"></script>
-<script src="src/scene_cache.js?v=0.18.55"></script>
-<script src="src/seasons.js?v=0.18.55"></script>
-<script src="src/audio.js?v=0.18.55"></script>
-<script src="src/performance.js?v=0.18.55"></script>
-<script src="src/selection.js?v=0.18.55"></script>
-<script src="src/save_session.js?v=0.18.55"></script>
-<script src="src/app.js?v=0.18.55"></script>
-<script src="src/gamepad_ui.js?v=0.18.55"></script>
-<script src="src/gamepad_pointer.js?v=0.18.55"></script>
-<script src="src/voyage.js?v=0.18.55"></script>
-<script src="src/features.js?v=0.18.55"></script>
-<script src="src/encounters.js?v=0.18.55"></script>
-<script src="src/ecology.js?v=0.18.55"></script>
-<script src="src/exploration.js?v=0.18.55"></script>
-<script src="src/expedition.js?v=0.18.55"></script>
-<script src="src/aquarium.js?v=0.18.55"></script>
-<script src="src/photography.js?v=0.18.55"></script>
-<script src="src/navigation.js?v=0.18.55"></script>
-<script src="src/ship.js?v=0.18.55"></script>
-<script src="src/microcosm.js?v=0.18.55"></script>
-<script src="src/story.js?v=0.18.55"></script>
-<script src="src/deepsea.js?v=0.18.55"></script>
-<script src="src/room_client.js?v=0.18.55"></script>
-<script src="src/multiplayer.js?v=0.18.55"></script>
-<script src="src/mobile-controls.js?v=0.18.55"></script>
-<script src="src/save_session_ui.js?v=0.18.55"></script>
-<script src="src/bootstrap.js?v=0.18.55"></script>
+<script src="src/startup_guard.js?v=0.18.56"></script>
+<script src="src/config.js?v=0.18.56"></script>
+<script src="src/engine.js?v=0.18.56"></script>
+<script src="src/world.js?v=0.18.56"></script>
+<script src="src/reef_detail.js?v=0.18.56"></script>
+<script src="src/next_reef.js?v=0.18.56"></script>
+<script src="src/individuals.js?v=0.18.56"></script>
+<script src="src/open_world.js?v=0.18.56"></script>
+<script src="src/trench.js?v=0.18.56"></script>
+<script src="src/fauna.js?v=0.18.56"></script>
+<script src="src/cetaceans.js?v=0.18.56"></script>
+<script src="src/abyss_fauna.js?v=0.18.56"></script>
+<script src="src/trench_fauna.js?v=0.18.56"></script>
+<script src="src/fauna_world.js?v=0.18.56"></script>
+<script src="src/cetacean_world.js?v=0.18.56"></script>
+<script src="src/regions.js?v=0.18.56"></script>
+<script src="src/abyss_world.js?v=0.18.56"></script>
+<script src="src/trench_world.js?v=0.18.56"></script>
+<script src="src/pelagic_life.js?v=0.18.56"></script>
+<script src="src/reef_fauna.js?v=0.18.56"></script>
+<script src="src/oarfish.js?v=0.18.56"></script>
+<script src="src/frilled_shark.js?v=0.18.56"></script>
+<script src="src/frilled_shark_world.js?v=0.18.56"></script>
+<script src="src/barreleye.js?v=0.18.56"></script>
+<script src="src/barreleye_world.js?v=0.18.56"></script>
+<script src="src/tripod_fish.js?v=0.18.56"></script>
+<script src="src/dumbo_octopus.js?v=0.18.56"></script>
+<script src="src/abyss_community.js?v=0.18.56"></script>
+<script src="src/barramundi.js?v=0.18.56"></script>
+<script src="src/rock_contact.js?v=0.18.56"></script>
+<script src="src/player_contact.js?v=0.18.56"></script>
+<script src="src/scene_stream.js?v=0.18.56"></script>
+<script src="src/scene_cache.js?v=0.18.56"></script>
+<script src="src/seasons.js?v=0.18.56"></script>
+<script src="src/audio.js?v=0.18.56"></script>
+<script src="src/performance.js?v=0.18.56"></script>
+<script src="src/selection.js?v=0.18.56"></script>
+<script src="src/save_session.js?v=0.18.56"></script>
+<script src="src/app.js?v=0.18.56"></script>
+<script src="src/gamepad_ui.js?v=0.18.56"></script>
+<script src="src/gamepad_pointer.js?v=0.18.56"></script>
+<script src="src/voyage.js?v=0.18.56"></script>
+<script src="src/features.js?v=0.18.56"></script>
+<script src="src/encounters.js?v=0.18.56"></script>
+<script src="src/ecology.js?v=0.18.56"></script>
+<script src="src/exploration.js?v=0.18.56"></script>
+<script src="src/expedition.js?v=0.18.56"></script>
+<script src="src/aquarium.js?v=0.18.56"></script>
+<script src="src/photography.js?v=0.18.56"></script>
+<script src="src/navigation.js?v=0.18.56"></script>
+<script src="src/ship.js?v=0.18.56"></script>
+<script src="src/microcosm.js?v=0.18.56"></script>
+<script src="src/story.js?v=0.18.56"></script>
+<script src="src/deepsea.js?v=0.18.56"></script>
+<script src="src/room_client.js?v=0.18.56"></script>
+<script src="src/multiplayer.js?v=0.18.56"></script>
+<script src="src/mobile-controls.js?v=0.18.56"></script>
+<script src="src/save_session_ui.js?v=0.18.56"></script>
+<script src="src/bootstrap.js?v=0.18.56"></script>
 </body></html>

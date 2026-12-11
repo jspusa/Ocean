@@ -10,14 +10,20 @@ const chunks=index.chunks.map(chunk=>{
  assert.match(chunk.url,/^chunk-[a-f0-9]{20}\.bin\.gz$/);const packed=fs.readFileSync(path.join(folder,chunk.url));assert.equal(packed.length,chunk.bytes);assert.equal(sha(packed),chunk.sha256);const bytes=zlib.gunzipSync(packed);assert.equal(bytes.length,chunk.decodedBytes);return bytes;
 });
 for(let i=0;i<chunks.length;i++)if(chunks[i].length>1024*1024)assert.equal(index.meshes.filter(mesh=>mesh.chunk===i).length,1,'Only a single indivisible authored mesh may exceed the chunk target');
-// The v0.18.33 community adds four high/low meshes for tripod fish and dumbo
-// octopus to the previous 453 meshes; byte/identity equality stays exact.
-assert.equal(index.batches.length,legacy.batches.length);assert.equal(index.meshes.length,457);
+assert.equal(index.batches.length,legacy.batches.length);
+const originalMeshes=new Set(),referencedMeshes=new Set();
 for(let i=0;i<legacy.batches.length;i++){
  const before=legacy.batches[i],after=index.batches[i],mesh=index.meshes[after.meshID],bytes=chunks[mesh.chunk];
+ const geometry=crypto.createHash('sha256');
+ geometry.update(raw.subarray(base+before.vertexOffset,base+before.vertexOffset+before.vertexFloats*4));
+ geometry.update(raw.subarray(base+before.indexOffset,base+before.indexOffset+before.indexCount*4));
+ originalMeshes.add(geometry.digest('hex')+':'+before.radius);
+ referencedMeshes.add(after.meshID);
  const {vertexOffset,indexOffset,...meta}=before,{meshID,...actualMeta}=after;assert.deepEqual(actualMeta,meta,'batch ordering, materials, species, LOD and instances');
  assert.deepEqual(bytes.subarray(mesh.vertexOffset,mesh.vertexOffset+mesh.vertexFloats*4),raw.subarray(base+before.vertexOffset,base+before.vertexOffset+before.vertexFloats*4));
  assert.deepEqual(bytes.subarray(mesh.indexOffset,mesh.indexOffset+mesh.indexCount*4),raw.subarray(base+before.indexOffset,base+before.indexOffset+before.indexCount*4));
  assert.equal(mesh.radius,before.radius);assert.equal(mesh.vertexFloats,before.vertexFloats);assert.equal(mesh.indexCount,before.indexCount);
 }
+assert.equal(index.meshes.length,originalMeshes.size,'Exactly one streamed mesh per unique source geometry and radius');
+assert.equal(referencedMeshes.size,index.meshes.length,'Every streamed mesh belongs to a source batch');
 console.log('PASS '+index.batches.length+' batches and '+index.meshes.length+' meshes reconstruct byte-identical geometry, metadata and node state across '+index.chunks.length+' bounded partitions');

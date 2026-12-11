@@ -211,8 +211,8 @@ drawMap=function(){
 };
 function renderVoyagePanel(){
  panelTitle('THE FIRST EXPEDITION','第一航程 · 歸潮');const s=voyage.state;
- $('panelBody').innerHTML=`<p class="panel-note">你是這趟研究航程的攝影記錄者。沒有評分倒數，也不必依順序完成；一個地標、一位訪客，慢慢留下六段記憶。</p><div class="order-list">${ORDERS.map((o,i)=>`<article class="order ${s.completed.includes(o.id)?'done':''}"><header><small>${String(i+1).padStart(2,'0')} / ${o.en}</small><b>${s.completed.includes(o.id)?'✓ 已記錄':'待完成'}</b></header><h3>${o.title}</h3><p>${o.description}</p><button data-dest="${o.place}" class="muted-btn">標記航向 ↗</button></article>`).join('')}</div><section class="order"><h3>把海帶回去</h3><p>六段記憶完成後返回研究船，完成第一航程。已發現的海域仍能自由重遊。</p><button class="muted-btn" id="voyageHome">返回研究船</button></section><div class="save-actions"><button class="muted-btn" id="exportSave">匯出完整存檔</button><label class="muted-btn">匯入存檔<input id="importSave" type="file" accept="application/json,.json" hidden></label></div><p class="panel-note">存檔包含航程、設定、圖鑑、全部底片及相簿原圖；只在本機處理。不會上傳資料。新存檔匯入後會替換此瀏覽器的進度。</p>`;
- $('panelBody').querySelectorAll('[data-dest]').forEach(b=>b.onclick=()=>markPlace(b.dataset.dest));$('voyageHome').onclick=goHome;$('exportSave').onclick=exportSave;$('importSave').onchange=e=>importSaveFile(e.target.files[0]);if(typeof oceanSaveHealth!=='undefined')oceanSaveHealth.mountPanel();
+ $('panelBody').innerHTML=`<p class="panel-note">你是這趟研究航程的攝影記錄者。沒有評分倒數，也不必依順序完成；一個地標、一位訪客，慢慢留下六段記憶。</p><div class="order-list">${ORDERS.map((o,i)=>`<article class="order ${s.completed.includes(o.id)?'done':''}"><header><small>${String(i+1).padStart(2,'0')} / ${o.en}</small><b>${s.completed.includes(o.id)?'✓ 已記錄':'待完成'}</b></header><h3>${o.title}</h3><p>${o.description}</p><button data-dest="${o.place}" class="muted-btn">標記航向 ↗</button></article>`).join('')}</div><section class="order"><h3>把海帶回去</h3><p>六段記憶完成後返回研究船，完成第一航程。已發現的海域仍能自由重遊。</p><button class="muted-btn" id="voyageHome">返回研究船</button></section><div class="save-actions"><button class="muted-btn" id="exportSave">匯出完整存檔</button><label class="muted-btn file-picker">匯入存檔<input class="sr" id="importSave" type="file" accept="application/json,.json"></label></div><p class="panel-note">存檔包含航程、設定、圖鑑、全部底片及相簿原圖；只在本機處理。不會上傳資料。新存檔匯入後會替換此瀏覽器的進度。</p>`;
+ $('panelBody').querySelectorAll('[data-dest]').forEach(b=>b.onclick=()=>markPlace(b.dataset.dest));$('voyageHome').onclick=goHome;$('exportSave').onclick=exportSave;$('importSave').onchange=e=>{const file=e.target.files[0];e.target.value='';return importSaveFile(file);};if(typeof oceanSaveHealth!=='undefined')oceanSaveHealth.mountPanel();
 }
 function downloadSaveArchive(data){const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));download(url,'Return-to-the-Blue-save.json');setTimeout(()=>URL.revokeObjectURL(url),10000);}
 async function exportSave(){
@@ -223,19 +223,15 @@ async function exportSave(){
  catch(error){toast('無法匯出完整存檔：'+error.message);return false;}
  finally{voyage.exporting=false;}
 }
-function readPhotoMetadata(raw){
- const result={};if(typeof raw.knowledgeEligible==='boolean')result.knowledgeEligible=raw.knowledgeEligible;
- if(raw.camera&&typeof raw.camera==='object'){
-  const c=raw.camera,finite=(v,a,b,f)=>Number.isFinite(v)?clamp(v,a,b):f;
-  result.camera={mode:['lens','macro'].includes(c.mode)?c.mode:'normal',zoom:finite(c.zoom,8,90,69),aperture:finite(c.aperture,0,16,0),focus:finite(c.focus,0,80,0),exposure:finite(c.exposure,-1.5,1.5,0)};
- }
- if(raw.metrics&&typeof raw.metrics==='object'){result.metrics={};for(const k of ['framing','scale','steady','light','distance'])if(Number.isFinite(raw.metrics[k]))result.metrics[k]=clamp(raw.metrics[k],0,k==='distance'?110:100);}
- return result;
-}
 function validateImport(data){
- if(data?.format!=='return-blue/save'||data.version!==1)throw new Error('不是本遊戲支援的存檔');const state=readVoyage(data.voyage),j=data.journal||{};
- const seen=Array.isArray(j.seen)?[...new Set(j.seen.filter(id=>SPECIES.some(s=>s.id===id)))]:[];
- const photos=uniquePhotos(Array.isArray(j.photos)?j.photos.slice(-64).filter(p=>p&&typeof p.url==='string'&&p.url.length<1600000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p.url)).map(p=>({url:p.url,...readPhotoMetadata(p),date:Number.isFinite(p.date)?p.date:0,area:String(p.area||'海域').slice(0,70),species:String(p.species||'海底風景').slice(0,60),individual:String(p.individual||'').slice(0,70),grade:clamp(Number(p.grade)||0,0,100)})):[]).slice(-8);
+ if(data?.format!=='return-blue/save'||data.version!==1)throw new Error('不是本遊戲支援的存檔');
+ const state=readVoyage(data.voyage),j=data.journal;
+ if(Array.isArray(j?.photos)&&j.photos.length>PhotographyRules.limits.album)throw new Error('存檔相簿超過容量');
+ const journal=readJournal(j),photos=journal.photos;
+ // Local startup can salvage readable rows. A replacement archive must account
+ // for every declared photograph before the existing library can be replaced.
+ if(photos.length!==(j.photos?.length??0))throw new Error('存檔照片含重複識別或損壞的原圖');
+ if(!data.photography&&photos.some(photo=>!photo.url))throw new Error('舊存檔缺少照片原圖');
  const importedSettings={...settings,sound:false};
  for(const key of ['quality','speed','sensitivity'])if(Number.isFinite(j.settings?.[key]))importedSettings[key]=key==='quality'?Math.round(clamp(j.settings[key],0,2)):clamp(j.settings[key],.4,2.4);
  for(const key of ['master','music','ambience','breath'])if(Number.isFinite(j.settings?.[key]))importedSettings[key]=clamp(j.settings[key],0,1);
@@ -243,20 +239,18 @@ function validateImport(data){
  if(['day','late','blue'].includes(j.settings?.lighting))importedSettings.lighting=j.settings.lighting;
  if(Number.isFinite(j.settings?.fov))importedSettings.fov=clamp(j.settings.fov,55,90);
  if(Number.isFinite(j.settings?.clarity))importedSettings.clarity=clamp(j.settings.clarity,.5,1.5);
- const entries=Array.isArray(j.log)?j.log.slice(-60).filter(e=>e&&typeof e.text==='string'&&Number.isFinite(e.date)).map(e=>({text:e.text.slice(0,250),date:e.date})):[];
- return {state,seen,photos,settings:importedSettings,log:entries};
+ return {state,seen:[...new Set(journal.seen)],photos,settings:importedSettings,log:journal.log};
 }
 async function importSaveFile(file){
  if(!file||voyage.importing)return;if(voyage.exporting){toast('正在匯出備份，請完成後再匯入存檔。');return;}if(file.size>144*1024*1024){toast('存檔超過 144 MiB 上限。');return;}
  voyage.importing=true;let finishImport;voyage.importDone=new Promise(resolve=>{finishImport=resolve;});let prepared,backup,applied=false,committed=false;
  try{
   oceanSaveGuard.check();const data=JSON.parse(await file.text()),checked=validateImport(data);oceanSaveGuard.check();
+  $('saveImportProgress').oncancel=event=>event.preventDefault();$('saveImportProgress').showModal();$('saveImportMessage').focus();
+  prepared=await oceanPhotography.prepareImport(data.photography,checked.photos,data.voyage.features?.photography,Object.values(checked.state.features.expedition.mail).filter(m=>m.status==='complete'&&m.photoDate>0).map(m=>m.photoDate));
+  oceanSaveGuard.check();
   if(!confirm('匯入後會替換目前航程、圖鑑、底片與相簿。確定繼續？'))return;
   if(active){closePanel();goHome();$('debrief').classList.add('hidden');}
-  $('saveImportProgress').oncancel=event=>event.preventDefault();$('saveImportProgress').showModal();$('saveImportMessage').focus();
-  prepared=await oceanPhotography.prepareImport(data.photography,checked.photos,checked.state.features.photography,Object.values(checked.state.features.expedition.mail).filter(m=>m.status==='complete'&&m.photoDate>0).map(m=>m.photoDate));
-  if(data.photography){const developed=new Set(prepared.state.album.map(p=>p.date));for(const mail of Object.values(checked.state.features.expedition.mail))if(mail.status==='complete'&&mail.photoDate>0&&!developed.has(mail.photoDate))throw new Error('存檔缺少已投稿的相簿附件');}
-  oceanSaveGuard.check();
   backup={health:{loaded:voyage.loaded,storageLoaded:voyage.storageLoaded,storageError:voyage.storageError,storageOK:voyage.storageOK,journal:{...journalStorage},journalOK:storageOK},state:JSON.parse(JSON.stringify(voyage.state)),journal:{...persistent,seen:persistent.seen.slice(),photos:persistent.photos.slice(),log:persistent.log.slice(),settings:{...settings}}};
   const before=oceanSaveGuard.snapshot(),after=new Map(before);
   checked.state.features.photography=prepared.state;

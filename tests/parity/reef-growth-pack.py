@@ -30,10 +30,17 @@ def run_case(mutation):
             put(name,'fixture')
         put('VERSION','0.0.0-test')
         put('room-service.json','{"endpoint":null}')
-        put('src/shell.html','<!doctype html><style>/*__CSS__*/</style><script>/*__JS__*/</script>')
+        put('src/shell.html','<!doctype html><style>/*__CSS__*/</style><script>/*__STARTUP_GUARD__*/</script><script>/*__JS__*/</script>')
+        guard='window.oceanStartup = { begin() { return true; } };'
+        put('src/startup_guard.js',guard)
         put('src/style.css','body {}')
         put('src/mobile-controls.css','body {}')
         put('assets/coral_forms.json','{}')
+        for name in ['geometry.bin','LICENSE.md','CC0-1.0.txt']:
+            put('assets/barramundi/'+name,'fish fixture')
+        for size in [512,1024]:
+            for channel in ['baseColor','normal','orm']:
+                put(f'assets/barramundi/{channel}-{size}.png','texture fixture')
         (folder/'music').mkdir()
         archive=b'isolated archive fixture, not a real scene'
         (folder/'assets/reef.mesh.gz').write_bytes(archive)
@@ -56,6 +63,23 @@ def run_case(mutation):
         if mutation=='none':
             assert result.returncode==0,result.stderr
             assert all((folder/name).read_bytes()!=before[name] for name in outputs)
+            site=(folder/'index.html').read_text()
+            guard_url='<script src="src/startup_guard.js?v=0.0.0-test"></script>'
+            config_url='<script src="src/config.js?v=0.0.0-test"></script>'
+            assert site.count(guard_url)==1 and site.index(guard_url)<site.index(config_url)
+            assert guard not in site and '/*__STARTUP_GUARD__*/' not in site
+            portable=(folder/'standalone.html').read_text()
+            assert portable.count(guard)==1 and portable.index(guard)<portable.index('const BARRAMUNDI_ASSETS=')
+            assert '<script src=' not in portable and '/*__STARTUP_GUARD__*/' not in portable
+            verify=['python3','build.py','--verify-manifest']
+            assert subprocess.run(verify,cwd=folder,capture_output=True).returncode==0
+            put('src/unlisted.js','// release file absent from manifest')
+            extra=subprocess.run(verify,cwd=folder,text=True,capture_output=True)
+            assert extra.returncode!=0 and 'src/unlisted.js' in extra.stderr
+            (folder/'src/unlisted.js').unlink()
+            put('src/config.js','// changed after packing')
+            stale=subprocess.run(verify,cwd=folder,text=True,capture_output=True)
+            assert stale.returncode!=0 and 'src/config.js' in stale.stderr
         else:
             assert result.returncode!=0,'Mid-pack '+mutation+' mutation was silently accepted'
             assert all((folder/name).read_bytes()==before[name] for name in outputs),'Derived files changed after rejected mutation'

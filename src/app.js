@@ -78,7 +78,10 @@ function handleFailure(e,{contextLost=false,saved=false}={}){
  $('loading').classList.add('hidden');$('errorBox').classList.remove('hidden');
  $('errorTitle').textContent=contextLost?'顯示暫時中斷':assetFailure?'海洋素材未能載入':'這個視窗無法啟動 3D';
  $('errorMessage').textContent=contextLost?(saved?'航程已保存。可以先匯出備份，再以省電畫質重新啟動。':'航程尚未完整保存。請先匯出備份，再重新啟動。'):assetFailure?'部分素材未能完整下載或讀取。請確認網路連線，再按「重新嘗試」。':(e?.message||String(e));
- $('errorExportSave').hidden=!contextLost;$(assetFailure?'errorRetry':'errorSafeRestart').focus();
+ $('errorGraphicsHint').hidden=assetFailure;$('errorSafeRestart').hidden=assetFailure;
+ $('errorExportSave').hidden=!contextLost;
+ if(!$('errorBox').open)$('errorBox').showModal?.();
+ $(assetFailure?'errorRetry':'errorSafeRestart').focus();
 }
 function restartLowPower(){const url=new URL(location.href);url.searchParams.set('safeGraphics','1');location.assign(url.href);}
 async function exportRecoverySave(){
@@ -370,7 +373,7 @@ function takePhoto(){if(!active||photoOpen||modal||Date.now()-lastPhoto<900)retu
 function viewPhoto(photo){if(typeof oceanGamepadPointer!=='undefined')oceanGamepadPointer.contextChanged();releaseMouseLook();selectedPhoto=photo;photoOpen=true;oceanSelection.suspend();oceanDiveUI.sync();oceanFeatures.call('photoOpened');resetInput();$('photoImage').src=photo.url;$('photoViewer').classList.remove('hidden');photoPrevFocus=document.activeElement;setTimeout(()=>{if(photoOpen)$('closePhoto').focus();},40);}
 function closePhoto(){if(typeof oceanGamepadPointer!=='undefined')oceanGamepadPointer.contextChanged();$('photoViewer').classList.add('hidden');photoOpen=false;oceanDiveUI.sync();(active&&!modal?$('ocean'):photoPrevFocus)?.focus?.({preventScroll:true});}
 function download(data,name){let a=document.createElement('a');a.href=data;a.download=name;document.body.append(a);a.click();a.remove();}
-function exportLog(){let payload={application:'重返蔚藍',version:OPEN_WORLD.version,scene:'歸潮海域（原創、非實測）',exportedAt:new Date().toISOString(),seen:persistent.seen.map(id=>SPECIES.find(s=>s.id===id)?.name),log:persistent.log,notice:'所有觀察均為遊戲紀錄，不是實地潛水日誌或生物出現紀錄。'};let url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));download(url,'重返蔚藍-遊戲日誌.json');setTimeout(()=>URL.revokeObjectURL(url),5000);}
+function exportLog(){let payload={application:'重返蔚藍',version:document.documentElement.dataset.version,scene:'歸潮海域（原創、非實測）',exportedAt:new Date().toISOString(),seen:persistent.seen.map(id=>SPECIES.find(s=>s.id===id)?.name),log:persistent.log,notice:'所有觀察均為遊戲紀錄，不是實地潛水日誌或生物出現紀錄。'};let url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));download(url,'重返蔚藍-遊戲日誌.json');setTimeout(()=>URL.revokeObjectURL(url),5000);}
 function openPanel(type){if(typeof oceanGamepadPointer!=='undefined')oceanGamepadPointer.contextChanged();oceanDiveUI.restoreControls();releaseMouseLook();if(!modal)prevFocus=document.activeElement;modal=type;oceanSelection.suspend();oceanDiveUI.sync();oceanFeatures.call('panelChanged',type);resetInput();$('scrim').classList.remove('hidden');$('panel').classList.remove('hidden');$('panelBody').scrollTop=0;document.body.classList.remove('cinematic');if(type==='journal')renderJournal('species');else if(type==='map')renderMap();else if(type==='settings')renderSettings();else if(!oceanFeatures.renderPanel(type))renderAbout();setTimeout(()=>{if(modal===type&&!photoOpen&&!$('panel').contains(document.activeElement))$('closePanel').focus();},40);}
 function closePanel(){if(!modal)return;if(typeof oceanGamepadPointer!=='undefined')oceanGamepadPointer.contextChanged();oceanDiveUI.restoreControls();modal=null;oceanDiveUI.sync();oceanFeatures.call('panelClosed');$('scrim').classList.add('hidden');$('panel').classList.add('hidden');resetInput();(active&&!photoOpen?$('ocean'):prevFocus)?.focus?.({preventScroll:true});}
 function panelTitle(k,t){$('panelKicker').textContent=k;$('panelTitle').textContent=t;}
@@ -395,7 +398,7 @@ function renderSettings(){const previousAdvanced=$('panelBody').querySelector('.
  <details class="settings-advanced"><summary>進階設定</summary>
  <section class="settings-section"><h3>視角與操控</h3><div class="segmented"><button data-view="first" aria-pressed="${!settings.third}" class="${!settings.third?'selected':''}">第一人稱</button><button data-view="third" aria-pressed="${settings.third}" class="${settings.third?'selected':''}">跟隨潛水員</button></div>
  <label class="setting-row"><span>視野廣度</span><input id="fovRange" type="range" min="55" max="90" step="1" value="${settings.fov}" aria-label="視野廣度"></label>
- ${$('ocean').requestPointerLock&&!matchMedia('(pointer:coarse)').matches?`<label class="setting-row"><span>滑鼠自由環視<small>點畫面啟用，Esc 釋放</small></span><input id="lookLockToggle" type="checkbox" ${settings.lookLock?'checked':''}></label>`:''}
+ ${$('ocean').requestPointerLock&&!matchMedia('(pointer:coarse)').matches?`<label class="setting-row"><span>滑鼠自由環視<small>點畫面啟用，再點一下觀察畫面中央的生物。Esc 釋放。</small></span><input id="lookLockToggle" type="checkbox" ${settings.lookLock?'checked':''}></label>`:''}
  <label class="setting-row"><span>游動速度</span><input id="speedRange" type="range" min=".5" max="2" step=".05" value="${settings.speed}" aria-label="游動速度"></label>
  <label class="setting-row"><span>環視靈敏度</span><input id="senseRange" type="range" min=".4" max="2" step=".05" value="${settings.sensitivity}" aria-label="環視靈敏度"></label>
  <label class="setting-row"><span>生物提示</span><input id="hintsToggle" type="checkbox" ${settings.hints?'checked':''}></label>
@@ -407,7 +410,7 @@ function renderSettings(){const previousAdvanced=$('panelBody').querySelector('.
  <button class="muted-btn" id="benchSettings">測試裝置效能</button></section>
  <section class="settings-section audio-settings"><h3>聲音細節</h3>
  ${[['music','配樂'],['ambience','海流與遠方回聲'],['breath','呼吸']].map(([key,name])=>`<label class="setting-row"><span>${name}</span><input data-volume="${key}" type="range" min="0" max="1" step=".01" value="${settings[key]}" aria-label="${name}"></label>`).join('')}
- <label class="muted-btn local-file">本機音樂<input id="localMusic" type="file" accept="audio/*" hidden></label><button class="muted-btn" id="originalMusic">恢復原創配樂</button></section>
+ <label class="muted-btn local-file file-picker">本機音樂<input class="sr" id="localMusic" type="file" accept="audio/*"></label><button class="muted-btn" id="originalMusic">恢復原創配樂</button></section>
  <div class="settings-bottom"><button class="muted-btn" id="resetPosition">回到淺海</button><button class="muted-btn" id="cinematicBtn">只看風景</button><button class="muted-btn" id="aboutBtn">操作與關於</button><button class="muted-btn" id="legacyToolsBtn">照片、存檔與其他工具</button></div>
  </details>`;
  $('qualityPreset').onchange=e=>{settings.adaptive=e.target.value==='auto';settings.quality=settings.adaptive?(renderer.mobile?1:2):+e.target.value;renderer.quality=settings.quality;renderer.dynamicScale=1;renderer.dirty=true;renderer.forceShadow=true;oceanPerf.resetSamples();renderer.resize();if(renderer.quality===2&&!renderer.textureFull)renderer.upgradeTextures().catch(()=>toast('保留目前材質。'));persist();renderSettings();};
@@ -419,12 +422,33 @@ function renderSettings(){const previousAdvanced=$('panelBody').querySelector('.
  for(const [id,key] of [['clarityRange','clarity'],['fovRange','fov']])$(id).oninput=e=>{settings[key]=+e.target.value;applyVisualSettings();renderer.dirty=true;persist();};
  if($('lookLockToggle'))$('lookLockToggle').onchange=e=>{settings.lookLock=e.target.checked;if(!settings.lookLock)releaseMouseLook();persist();};
  $('speedRange').oninput=e=>{settings.speed=+e.target.value;persist();};$('senseRange').oninput=e=>{settings.sensitivity=+e.target.value;persist();};
- $('audioToggle').onchange=e=>{if(active)toggleSound();else{settings.startWithSound=e.target.checked;$('welcomeAudio').checked=e.target.checked;persist();}};$('localMusic').onchange=e=>{const file=e.target.files?.[0];if(!file)return;settings.sound=true;settings.startWithSound=true;$('welcomeAudio').checked=true;updateSoundUI();persist();oceanAudio.loadLocal(file);};$('originalMusic').onclick=()=>{oceanAudio.resetMusic();toast('恢復隨深度變化的原創配樂。');};
+ $('audioToggle').onchange=e=>{if(active)toggleSound();else{settings.startWithSound=e.target.checked;$('welcomeAudio').checked=e.target.checked;persist();}};$('localMusic').onchange=e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;settings.sound=true;settings.startWithSound=true;$('welcomeAudio').checked=true;updateSoundUI();persist();oceanAudio.loadLocal(file);};$('originalMusic').onclick=()=>{oceanAudio.resetMusic();toast('恢復隨深度變化的原創配樂。');};
  $('resetPosition').onclick=()=>jumpTo(8);$('cinematicBtn').onclick=()=>{closePanel();document.body.classList.add('cinematic');};$('aboutBtn').onclick=()=>openPanel('about');$('legacyToolsBtn').onclick=()=>openPanel('fieldTools');
  if(previousAdvanced)$('panelBody').querySelector('.settings-advanced').open=true;
  const restore=focusID?$(focusID):focusLight?$('panelBody').querySelector('[data-light="'+focusLight+'"]'):focusView?$('panelBody').querySelector('[data-view="'+focusView+'"]'):null;if(restore&&$('panelBody').contains(restore))restore.focus({preventScroll:true});
 }
-function renderAbout(){panelTitle('ABOUT THIS CONCEPT','先重溫，再走向真實');$('panelBody').innerHTML=`<div class="about-copy"><p>重返蔚藍 · 歸潮航程 <small>v${OPEN_WORLD.version} · LIVING OCEAN</small></p><p>一個附有離線單檔版的 3D 概念原型。以綠島石朗的珊瑚礁與海底郵筒為靈感，讓你先體驗自由探索、拍照與安靜觀察。</p><div class="note-box">本版沒有接入實測地形、真實座標或現地生物紀錄。地形、深度、比例、魚群、能見度與所有游動路線皆為示意，不能用作潛水導航、出現機率預測、技巧訓練或認證。</div><h3>怎麼游</h3><p>電腦：WASD 或方向鍵移動。按住滑鼠拖曳環視。E 上浮、Q 下潛、Shift 加速，空白鍵拍照。M 地圖、J 圖鑑、V 視角、F 選取指標下生物、H 隱藏介面、C 巡航、X 攝影取景、B 航程冊、Esc 暫停／關閉。</p><p>手機：左下搖桿移動，直接拖曳海景環視。↑ ↓ 改變深度，中央相機拍照。支援直向與橫向。多點觸控可以同時移動、環視與上下浮動。</p><p>標準手把：雙搖桿游動與環視，LT／RT 上下浮潛，A 拍照、B 主動觀察中央生物、X 地圖、Y 巡航、Start 選單。按 View／Select 開啟工具指標：左搖桿移動、A 點選或按住拖曳、右搖桿捲動、方向鍵調整選項、RT 精細移動；B／View 離開指標。可用於畫筆、生物互動及船上工具。</p><p>點選附近的生物後安靜觀察約 1.2 秒，可收錄這次相遇。拖曳畫面只會環視；點空白處可取消選取。也可以打開圖鑑，選「觀察這個物種」。自動漫遊沒有終點，隨時移動接手。</p><h3>本版資料與原創內容</h3><p>本版重建了材質、海床礁體、珊瑚、魚鰭與海龜。所有幾何、貼圖和插圖均為原創程序生成；單檔版將貼圖內嵌；網站版使用同目錄的材質、程式與音樂，不依賴第三方素材服務。未擷取《Endless Ocean》的素材、音樂、程式或模型。中文字型使用你的系統字型，不附字型檔。</p><p>石朗名稱、珊瑚礁與郵筒靈感：<br><a href="https://www.eastcoast-nsa.gov.tw/zh-tw/attractions/detail/66/" target="_blank" rel="noopener">交通部觀光署東部海岸國家風景區 · 石朗</a></p><p>綠蠵龜延伸資料：<br><a href="https://www.fisheries.noaa.gov/species/green-turtle" target="_blank" rel="noopener">NOAA Fisheries · Green turtle</a></p><p>參考資料查閱日期：2026-10-11。來源支持的是地點背景或一般生物資料，不構成本遊戲地形與物種配置的驗證。</p><h3>原創音樂</h3><p>「海，仍在這裡」與「微光之下」是本版原創的兩段同步 120 秒音軌，使用程序合成的柔和琴聲、無詞聲墊與弦音。隨模擬水深交融；氣泡、調節器、划水與遠方鯨鳴感回聲亦為合成音效，不是生物分布證據。未使用第三方錄音、歌曲旋律或任天堂音樂。</p><h3>保存與隱私</h3><p>底片最多 20 張、相簿最多 120 張，回船後選片沖印；已投稿附件會保留。原圖使用本機照片資料庫保存，總容量上限 96 MiB；觀察進度、設定與最近 60 筆日誌也保存在這個瀏覽器。清除資料、換裝置或無痕模式可能不保留。照片與個人存檔不會上傳，也沒有第三方追蹤。只有主動建立或申請雙人同游時，才向設定的連線服務傳送暫時名稱、位置、方向、工具狀態與預設訊息；離房即停止。請下載需要保留的照片與日誌。</p><h3>下一步走向實景</h3><p>這份程式已把渲染、場景、聲音與互動拆開。取得測繪、授權影像與當地教練核對後，可逐步替換程序地形和模型；在此之前，維持概念重建標示。</p></div>`;}
+function renderAbout(){
+ panelTitle('ABOUT LIVING OCEAN','關於這片海');
+ $('panelBody').innerHTML=`<div class="about-copy">
+  <p>重返蔚藍 · 歸潮海域 <small>v${safe(document.documentElement.dataset.version)} · LIVING OCEAN</small></p>
+  <p>歸潮海域的珊瑚礁與海底郵筒取材自綠島石朗。你可以從淺礁一路游向海溝，觀察生物、拍攝照片，或回到研究船整理發現。</p>
+  <div class="note-box">地形、深度與生物路線由遊戲編排。實地潛水請使用當地海圖與專業指引。</div>
+  <h3>游動與觀察</h3>
+  <p><strong>電腦</strong>　WASD 或方向鍵移動，拖曳滑鼠環視。E 上浮、Q 下潛、Shift 加速、空白鍵拍照。F 選取指標下的生物，M 開海圖、J 開圖鑑、B 開航程冊、Esc 關閉視窗或開啟潛水選單。</p>
+  <p><strong>手機</strong>　左下搖桿移動，拖曳海景環視。按住上下箭頭改變深度，點相機拍照。可同時以兩指操作游動與環視。</p>
+  <p><strong>標準手把</strong>　左搖桿游動、右搖桿環視，LT 下潛、RT 上浮。A 拍照、B 觀察畫面中央的生物、X 開海圖、Y 切換加速。Start 開選單。按 View／Select 啟用工具指標，以左搖桿移動、A 點選或長按拖曳、右搖桿捲動。B 或 View 離開指標。</p>
+  <p>點選附近的生物並注視約 1.2 秒，就能收錄到圖鑑。點選空白處可取消觀察。</p>
+  <h3>美術與音樂</h3>
+  <p>海床、珊瑚與多數生物由本作以程序建立。海龜色圖使用 AI 輔助生成，再由本作配置至殼、皮膚與鰭。雙軌配樂「海，仍在這裡」與「微光之下」以程序合成，隨潛水深度交融。</p>
+  <p>金目鱸採用 Microsoft 的 <a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/8f492390ddc7a2ae221a1369ef560589cf8c70fb/Models/BarramundiFish" target="_blank" rel="noopener">BarramundiFish</a> 模型和貼圖，游動由本作設計。岩石表面使用 Poly Haven 的 <a href="https://polyhaven.com/a/rock_boulder_dry" target="_blank" rel="noopener">Rock Boulder Dry</a>，攝影 Dimitrios Savva，處理 Rico Cilliers。兩項素材均以 <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0 1.0</a> 提供。</p>
+  <p>專案程式採 MIT 授權。<a href="https://github.com/jspusa/Ocean/blob/main/LICENSE" target="_blank" rel="noopener">授權全文</a> · <a href="https://github.com/jspusa/Ocean/blob/main/CREDITS.md" target="_blank" rel="noopener">素材製作紀錄</a></p>
+  <h3>延伸閱讀</h3>
+  <p><a href="https://www.eastcoast-nsa.gov.tw/zh-tw/attractions/detail/66/" target="_blank" rel="noopener">交通部觀光署 · 石朗潛水區</a> · <a href="https://www.fisheries.noaa.gov/species/green-turtle" target="_blank" rel="noopener">NOAA Fisheries · 綠蠵龜</a></p>
+  <h3>保存與隱私</h3>
+  <p>底片最多 20 張、相簿最多 120 張，原圖共可使用 96 MiB。照片、觀察進度、設定與最近 60 筆日誌保存在這個瀏覽器。換裝置、清除網站資料或關閉無痕視窗前，請先匯出航程備份。</p>
+  <p>主動建立或申請雙人同游時，房間服務會接收暫時名稱、位置、方向、工具狀態與預設訊息。個人航程和照片留在你的裝置。</p>
+ </div>`;
+}
 const guideImageFallbacks=new Map(),guideImageAttempts=new WeakSet();let guideImageFallbackBound=false;
 function rememberGuideImage(s,preferred){
  if(typeof s.thumb!=='string'||!/^data:image\/svg\+xml[;,]/i.test(s.thumb))return;
@@ -475,7 +499,7 @@ const oceanDiveUI=(()=>{
   mount(['viewBtn','observeBtn','autoBtn','cruiseBtn','photoModeBtn','lampBtn','companionBtn'],$('diveActions'));
   mount(['settingsBtn'],$('diveSettings'));
   $('menuHome')?.addEventListener('click',goHome);
-  $('viewBtn').textContent=settings.third?'改為第一人稱':vehicleLabel?'跟隨潛航器視角':'跟隨潛水員視角';$('observeBtn').textContent='選取指標下生物';
+  $('viewBtn').textContent=settings.third?'改為第一人稱':vehicleLabel?'跟隨潛航器視角':'跟隨潛水員視角';$('observeBtn').textContent='觀察畫面中央的生物';
   for(const button of $('diveActions').querySelectorAll('button'))button.disabled=!active;
   const turn=document.createElement('button');turn.id='quickTurnBtn';turn.className='pill-btn';turn.textContent='快速轉身';turn.title='Z · 手把左肩鍵（LB）';turn.setAttribute('aria-keyshortcuts','Z');turn.disabled=!active;turn.onclick=()=>{closePanel();oceanSwimActions.quickTurn();};$('diveActions').append(turn);
   const surface=document.createElement('button');surface.id='surfaceLookBtn';surface.className='pill-btn';surface.textContent=oceanSwimActions.isSurface()?'回到水下':'水面環視';surface.title='U · 手把右肩鍵（RB）';surface.setAttribute('aria-keyshortcuts','U');surface.setAttribute('aria-pressed',String(oceanSwimActions.isSurface()));surface.disabled=!active||!oceanSwimActions.isSurface()&&!oceanSwimActions.canSurface();surface.onclick=()=>{closePanel();oceanSwimActions.toggleSurface();};$('diveActions').append(surface);
@@ -501,7 +525,7 @@ const oceanKeyboard=Object.freeze({
  browser:event=>!!(event.defaultPrevented||event.isComposing||event.ctrlKey||event.metaKey||event.altKey),
  reserved(event){return this.browser(event)||this.control(event);}
 });
-function setupControls(){initPerformance(); $('viewBtn').onclick=()=>{settings.third=!settings.third;stopAuto();persist();toast(settings.third?(renderer.submersible?'第三人稱 · 跟隨潛航器':'第三人稱 · 跟隨潛水員'):'第一人稱 · 沉浸視角');};$('observeBtn').onclick=observeNearest;$('cinematicExit').onclick=()=>document.body.classList.remove('cinematic');const on=(id,f)=>$(id).addEventListener('click',f);on('startBtn',()=>startDive(false));on('tourStart',()=>startDive(true));on('homeBtn',goHome);on('autoBtn',()=>{auto=!auto;autoT=nearestPathIndex();follow=null;resetInput();setAutoUI();});on('photoBtn',takePhoto);on('journalBtn',()=>openPanel('journal'));on('settingsBtn',()=>openPanel('settings'));on('mapBtn',()=>openPanel('map'));on('soundBtn',toggleSound);on('musicPill',()=>openPanel('settings'));on('lampBtn',()=>{settings.lamp=!settings.lamp;renderer.dirty=true;applyVisualSettings();updateHUD();persist();});on('welcomeAbout',()=>openPanel('about'));on('closePanel',closePanel);on('scrim',closePanel);on('closePhoto',closePhoto);on('savePhoto',()=>{if(selectedPhoto)download(selectedPhoto.url,'重返蔚藍-'+selectedPhoto.date+'.jpg');});
+function setupControls(){initPerformance(); $('viewBtn').onclick=()=>{settings.third=!settings.third;stopAuto();persist();toast(settings.third?(renderer.submersible?'第三人稱 · 跟隨潛航器':'第三人稱 · 跟隨潛水員'):'第一人稱 · 沉浸視角');};$('observeBtn').onclick=()=>{if(!oceanSelection.atCenter())toast('將附近的生物對準畫面中央，再選擇觀察。');};$('cinematicExit').onclick=()=>document.body.classList.remove('cinematic');const on=(id,f)=>$(id).addEventListener('click',f);on('startBtn',()=>startDive(false));on('tourStart',()=>startDive(true));on('homeBtn',goHome);on('autoBtn',()=>{auto=!auto;autoT=nearestPathIndex();follow=null;resetInput();setAutoUI();});on('photoBtn',takePhoto);on('journalBtn',()=>openPanel('journal'));on('settingsBtn',()=>openPanel('settings'));on('mapBtn',()=>openPanel('map'));on('soundBtn',toggleSound);on('musicPill',()=>openPanel('settings'));on('lampBtn',()=>{settings.lamp=!settings.lamp;renderer.dirty=true;applyVisualSettings();updateHUD();persist();});on('welcomeAbout',()=>openPanel('about'));on('closePanel',closePanel);on('scrim',closePanel);on('closePhoto',closePhoto);on('savePhoto',()=>{if(selectedPhoto)download(selectedPhoto.url,'重返蔚藍-'+selectedPhoto.date+'.jpg');});
  const keyboardControl=oceanKeyboard.control,browserKeyboard=oceanKeyboard.browser;
  // Tab away from the sea must release keyboard movement without canceling
  // independently held touch pointers. Keyup remains unconditional below.
@@ -516,8 +540,12 @@ function setupControls(){initPerformance(); $('viewBtn').onclick=()=>{settings.t
  let lookGesture=null;const canvasPointers=new Set();inputCleanup.push(()=>{lookGesture=null;canvasPointers.clear();});const canvas=$('ocean');
  canvas.addEventListener('pointerdown',e=>{
   if(!active||modal||photoOpen||oceanFeatures.pointerCaptured()||e.button>0)return;
+  if(e.pointerType==='mouse'&&settings.lookLock&&canvas.requestPointerLock){
+   if(document.pointerLockElement===canvas)oceanSelection.atCenter('pointer');
+   else lockMouseLook();
+   return;
+  }
   canvasPointers.add(e.pointerId);if(canvasPointers.size>1){if(lookGesture)lookGesture.cancelled=true;return;}
-  if(e.pointerType==='mouse'&&settings.lookLock&&canvas.requestPointerLock){lockMouseLook();return;}
   lookGesture=SelectionRules.begin(e.pointerId,e.clientX,e.clientY,performance.now(),e.pointerType);oceanGamepadPointer.capture(canvas,e);
  });
  canvas.addEventListener('pointermove',e=>{
@@ -530,12 +558,10 @@ function setupControls(){initPerformance(); $('viewBtn').onclick=()=>{settings.t
  document.addEventListener('mousemove',e=>{if(document.pointerLockElement===canvas&&active&&!modal&&!photoOpen&&!oceanFeatures.pointerCaptured())turnCamera(e.movementX,e.movementY);});
  document.addEventListener('pointerlockerror',mouseLookUnavailable);document.addEventListener('pointerlockchange',()=>{oceanSelection.suspend();if(document.pointerLockElement!==canvas)resetInput();});
  const endLook=e=>{canvasPointers.delete(e.pointerId);if(e.pointerId!==lookGesture?.id)return;const gesture=lookGesture;lookGesture=null;
-  if(e.type==='pointerup'&&SelectionRules.tap(gesture,performance.now())&&oceanSelection.allowed()&&!oceanSelection.exclusive()){
-   const fish=oceanSelection.pick(e.clientX,e.clientY);if(fish)oceanSelection.select(fish.uid,'pointer');else {if(follow)stopAuto();oceanSelection.clear();}
-  }
+  if(e.type==='pointerup'&&SelectionRules.tap(gesture,performance.now()))oceanSelection.atPoint(e.clientX,e.clientY,'pointer');
  };
  for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,endLook);
- canvas.addEventListener('pointerleave',()=>{if(!lookGesture)oceanSelection.hover(-1000,-1000);});
+ canvas.addEventListener('pointerleave',()=>{if(!lookGesture)oceanSelection.leave();});
  window.addEventListener('keydown',event=>{if(event.code!=='Escape'||!active||photoOpen||modal||browserKeyboard(event)||keyboardControl(event))return;event.preventDefault();event.stopImmediatePropagation();if(!oceanSwimActions.exit()&&!oceanFeatures.some('escape'))openPanel('diveMenu');},true);
 
  let joyPointer=null;inputCleanup.push(()=>{joyPointer=null;});let joy=$('joystick');const moveJoy=e=>{let r=joy.getBoundingClientRect(),max=r.width*.30,dx=e.clientX-r.left-r.width/2,dy=e.clientY-r.top-r.height/2,len=Math.hypot(dx,dy),scale=len>max?max/len:1;dx*=scale;dy*=scale;const mag=Math.hypot(dx,dy)/max,dead=.10,gain=mag>dead?(mag-dead)/((1-dead)*mag):0;stick=[dx/max*gain,dy/max*gain];$('stickKnob').style.transform=`translate(${dx}px,${dy}px)`;};joy.addEventListener('pointerdown',e=>{if(!active||modal||photoOpen||joyPointer!==null)return;e.preventDefault();stopAuto();joyPointer=e.pointerId;oceanGamepadPointer.capture(joy,e);moveJoy(e);});joy.addEventListener('pointermove',e=>{if(e.pointerId===joyPointer)moveJoy(e);});const endJoy=e=>{if(e.pointerId!==joyPointer)return;joyPointer=null;stick=[0,0];$('stickKnob').style.transform='translate(0,0)';};joy.addEventListener('pointerup',endJoy);joy.addEventListener('pointercancel',endJoy);joy.addEventListener('lostpointercapture',endJoy);
@@ -554,11 +580,12 @@ async function boot(){try{loadJournal();applyRecoveryGraphics();window.__freeze=
  // Native audio construction can block synchronously, before any timeout can
  // run. Keep it out of boot entirely; startDive/toggleSound own the real gesture.
  $('loadDetail').textContent='呈現海底景色';
- if(!oceanSaveGuard.live)return;ready=true;oceanSaveHealth.init();renderer.render(eye,target,0);$('startBtn').disabled=false;$('tourStart').disabled=false;$('loading').classList.add('gone');setTimeout(()=>$('loading').classList.add('hidden'),700);lastTime=performance.now();requestAnimationFrame(animate);
+ if(!oceanSaveGuard.live||$('errorBox').open)return;ready=true;oceanSaveHealth.init();renderer.render(eye,target,0);
+ $('ocean').inert=false;$('welcome').inert=false;$('startBtn').disabled=false;$('tourStart').disabled=false;$('loading').classList.add('gone');setTimeout(()=>$('loading').classList.add('hidden'),700);lastTime=performance.now();requestAnimationFrame(animate);
  // Read-only diagnostics for browser testing; no network or analytics.
  window.__ocean={get ready(){return ready},get active(){return active},get speciesCount(){return SPECIES.length},get creatureCount(){return life.length+decorLife.length+shoal.length},get position(){return player.p.slice()},get auto(){return auto},get seen(){return persistent.seen.slice()},get photos(){return persistent.photos.length},get modal(){return modal},get view(){return settings.third?'third':'first'},get audio(){return oceanAudio.status},get input(){return {move:stick.slice(),look:lookStick.slice(),vertical:verticalInput}},get lighting(){return settings.lighting}};
- }catch(e){handleFailure(e);}}
-window.addEventListener('error',e=>{if(!ready)handleFailure(e.error||new Error(e.message));});
+ }catch(e){ready=false;handleFailure(e);}}
+window.addEventListener('error',e=>{if(!ready&&!window.oceanStartup?.failed)handleFailure(e.error||new Error(e.message));});
 
 window.__renderView=(p,aim,time=8)=>{window.__freeze=true;t=time;active=true;player.p=p.slice();let f=V.sub(aim,p);player.yaw=Math.atan2(f[0],-f[2]);player.pitch=Math.atan2(f[1],Math.hypot(f[0],f[2]));updateLife(t);updateCamera();applyVisualSettings();renderer.forceShadow=true;renderer.render(eye,target,t);$('welcome').classList.add('hidden');$('hud').classList.remove('hidden');visited=new Set(LANDMARKS.map(x=>x.id));checkLandmarks();updateHUD();return {submittedTriangles:Math.round(renderer.submittedTriangles||0),batches:renderer.batches.length};};
 window.__prepareView=async(p,aim,time=8)=>{window.__renderView(p,aim,time);if(renderer.sceneStream)await renderer.sceneStream.ready(eye);return window.__renderView(p,aim,time);};

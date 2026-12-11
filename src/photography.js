@@ -15,7 +15,7 @@ const PhotographyRules=(()=>{
  }
  function jpegBlob(url){
   if(typeof url!=='string'||url.length>limits.imageBytes*4/3+64||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(url))throw new Error('照片不是支援的 JPEG 檔案');
-  const binary=atob(url.slice(url.indexOf(',')+1));if(binary.length<4||binary.charCodeAt(0)!==255||binary.charCodeAt(1)!==216||binary.charCodeAt(binary.length-2)!==255||binary.charCodeAt(binary.length-1)!==217)throw new Error('JPEG 照片資料不完整');
+  const binary=atob(url.slice(url.indexOf(',')+1));if(binary.length>limits.imageBytes)throw new Error('照片原圖超過容量');if(binary.length<4||binary.charCodeAt(0)!==255||binary.charCodeAt(1)!==216||binary.charCodeAt(binary.length-2)!==255||binary.charCodeAt(binary.length-1)!==217)throw new Error('JPEG 照片資料不完整');
   const bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);return new Blob([bytes],{type:'image/jpeg'});
  }
  function sanitize(raw){const s=initial(),seen=new Set();if(!raw||typeof raw!=='object')return s;s.revision=Math.floor(finite(raw.revision,0,1e12));for(const [key,max]of [['album',limits.album],['film',limits.film]])for(const p of (Array.isArray(raw[key])?raw[key]:[]).slice(0,max)){const m=metadata(p);if(m&&!seen.has(m.date)){seen.add(m.date);if(key==='film')delete m.pinned;s[key].push(m);}}return s;}
@@ -178,14 +178,40 @@ const oceanPhotography=(()=>{
   if(durable&&oceanSaveSession.writable){const records=await readAll(),manifest=records.find(r=>r.id==='@library')?.state;if(!manifest)throw new Error('照片資料庫缺少索引，請重新連接後重試');if(manifest.revision!==state().revision)throw new Error('另一個分頁已更新相簿；目前照片仍保留在此分頁，請先下載需要的原圖，再重新載入。');}
   const s=copy(state()),images=[];for(const p of entries(s)){const photo=cache.get(p.date);if(!photo)throw new Error('照片 '+p.date+' 缺少原檔，無法產生完整備份');images.push({date:p.date,url:photo.url});}return {schema:1,state:s,images,recovery:recovery?{...recovery}:null};
  });}
+ async function importOriginal(url){
+  const blob=toBlob(url);
+  if(globalThis.createImageBitmap){
+   let decoded;
+   try{
+    decoded=await createImageBitmap(blob);
+    if(!decoded.width||!decoded.height)throw new Error('empty');
+   }catch{throw new Error('照片原圖無法解碼');}
+   finally{decoded?.close();}
+  }
+  return blob;
+ }
  async function prepareImport(archive,legacy=[],expected=null,requiredPins=[]){
   await queue;if(recovery)throw new Error('請先下載或保存待救援照片，再匯入存檔');let s,photos;
-  if(archive){if(archive.schema!==1||!archive.state||!Array.isArray(archive.state.film)||!Array.isArray(archive.state.album)||!Array.isArray(archive.images))throw new Error('照片備份版本不相容');if(archive.images.length>R.limits.film+R.limits.album||archive.state.film?.length>R.limits.film||archive.state.album?.length>R.limits.album)throw new Error('照片備份超過本作容量');s=R.sanitize(archive.state);if(entries(s).length!==(archive.state.film?.length||0)+(archive.state.album?.length||0))throw new Error('照片備份含重複或無效識別');photos=archive.images;
-  }else{if(expected&&entries(R.sanitize(expected)).length)throw new Error('存檔缺少照片原圖備份，沒有更動相簿');s=R.initial();photos=legacy.filter(p=>p?.url);if(photos.length>R.limits.album)throw new Error('舊相簿超過容量');s.album=photos.map(R.metadata);if(s.album.some(p=>!p))throw new Error('舊照片識別無效');}
+  if(archive){
+   if(archive.schema!==1||!Array.isArray(archive.images))throw new Error('照片備份版本不相容');
+   if(archive.images.length>R.limits.film+R.limits.album)throw new Error('照片備份超過本作容量');
+   validatePhotoState(archive.state);s=R.sanitize(archive.state);photos=archive.images;
+   if(expected)validatePhotoState(expected);
+   for(const section of ['film','album']){
+    const dates=new Set(s[section].map(p=>p.date));
+    if(expected?.[section].some(p=>!dates.has(p.date)))throw new Error('航程中的照片未完整收錄於備份');
+   }
+   // Recovery exports can pair the authoritative IndexedDB snapshot with an
+   // older localStorage journal. Accept obsolete metadata only when the voyage
+   // corroborates the complete manifest; never silently drop an inline original.
+   const sameSnapshot=expected?.revision===s.revision&&expected.film.length===s.film.length&&expected.album.length===s.album.length;
+   const albumDates=new Set(s.album.map(p=>p.date));
+   if(legacy.some(p=>!albumDates.has(p.date)&&(p.url!==undefined||!sameSnapshot)))throw new Error('存檔缺少日誌中的相簿原圖');
+  }else{if(expected&&entries(R.sanitize(expected)).length)throw new Error('存檔缺少照片原圖備份，沒有更動相簿');s=R.initial();photos=legacy;if(photos.length>R.limits.album)throw new Error('舊相簿超過容量');s.album=photos.map(R.metadata);if(s.album.some(p=>!p))throw new Error('舊照片識別無效');}
   const byDate=new Map();for(const p of photos){if(byDate.has(p.date))throw new Error('照片備份含重複原檔');byDate.set(p.date,p);}
   for(const date of requiredPins){const p=s.album.find(p=>p.date===date);if(!p)throw new Error('存檔缺少已投稿的相簿附件');p.pinned=true;}
-  if(byDate.size!==entries(s).length)throw new Error('照片索引與原圖數量不符');const puts=[],images=new Map();for(const p of entries(s)){const source=byDate.get(p.date);if(!source)throw new Error('照片備份缺少原圖');const blob=toBlob(source.url);if(globalThis.createImageBitmap){let decoded;try{decoded=await createImageBitmap(blob);if(!decoded.width||!decoded.height)throw new Error('empty');}catch{throw new Error('照片原圖無法解碼');}finally{decoded?.close();}}p.bytes=blob.size;puts.push({id:'p-'+p.date,blob});images.set(p.date,{...p,url:source.url});}if(R.total(s)>R.limits.bytes)throw new Error('照片備份超過 96 MiB 上限');
-  let incomingRecovery=null;if(archive?.recovery){toBlob(archive.recovery.url);const m=R.metadata(archive.recovery);if(!m)throw new Error('救援照片識別無效');incomingRecovery={...m,url:archive.recovery.url};}
+  if(byDate.size!==entries(s).length)throw new Error('照片索引與原圖數量不符');const puts=[],images=new Map();for(const p of entries(s)){const source=byDate.get(p.date);if(!source)throw new Error('照片備份缺少原圖');const blob=await importOriginal(source.url);p.bytes=blob.size;puts.push({id:'p-'+p.date,blob});images.set(p.date,{...p,url:source.url});}if(R.total(s)>R.limits.bytes)throw new Error('照片備份超過 96 MiB 上限');
+  let incomingRecovery=null;if(archive?.recovery){const m=R.metadata(archive.recovery);if(!m)throw new Error('救援照片識別無效');const blob=await importOriginal(archive.recovery.url);incomingRecovery={...m,bytes:blob.size,url:archive.recovery.url};}
   const oldRecords=await readAll(),oldState=copy(state()),oldCache=new Map(cache),oldDurable=durable,oldManifest=oldRecords.find(r=>r.id==='@library')?.state;const expectedRevision=oldManifest?.revision??null;if(durable&&expectedRevision!==state().revision){durable=false;lastError='另一個分頁已更新相簿；請重新連接後再匯入';throw new Error(lastError);}s.revision=(expectedRevision??0)+1;let committed=false,importMarker=null;
   return {state:s,photos:s.album.map(p=>images.get(p.date)),async commit(plan){oceanSaveSession.assertWritable();importMarker=await stageImport(s,puts,expectedRevision,plan,incomingRecovery);committed=true;adopt(s,images);recovery=incomingRecovery;recoveryStored=!!incomingRecovery;selection.clear();lastError='';},async finish(){if(!committed)throw new Error('匯入尚未套用');await finishImport(importMarker);committed=false;},async rollback(){
    if(!committed)return;let restored=false;

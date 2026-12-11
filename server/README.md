@@ -26,7 +26,7 @@ npm run check --prefix server
 | `OCEAN_HOST` | `127.0.0.1`；只在明確需要 LAN 驗收時改綁定位址 |
 | `OCEAN_PORT` | `8787`；`0` 可由系統選擇測試 port |
 | `OCEAN_ALLOWED_ORIGINS` | `http://127.0.0.1:8000,http://localhost:8000,https://jspusa.github.io`；逗號分隔、精確 origin，不能包含路徑或萬用字元 |
-| `OCEAN_CONTENT_VERSION` | 未設定時讀取 repo `VERSION`，形成 `ocean-<VERSION>`；正式環境應固定到部署中的內容版本 |
+| `OCEAN_CONTENT_VERSION` | 未設定時讀取 repo `VERSION`，形成 `ocean-<VERSION>`；單獨部署 server 目錄時，請明確設定與網站相同的完整版本（例如 `ocean-0.18.55`），此時不需要網站的 VERSION 檔 |
 
 `createOceanServer({ contentVersion, allowedOrigins, ...limits })` 可被整合測試或本機 runner 使用，必須提供內容版本。公開操作只經 HTTP／WebSocket；沒有列舉房間、取得內部狀態或繞過核准的測試端點。
 

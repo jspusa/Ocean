@@ -19,6 +19,43 @@ let count=0;function check(name,fn){fresh();fn();count++;console.log('PASS '+nam
 check('A central unselected animal cannot reveal a name or earn discovery',()=>{actor();step(3);assert.equal(c.focusFish,null);assert.deepEqual([...c.persistent.seen],[]);assert.deepEqual(Object.keys(stored.field),[]);assert(node('focusCard').classList.contains('hidden'));});
 check('An explicit screen pick observes the actual UID and preserves existing ecology credit',()=>{const f=actor();assert.equal(selection.pick(500,350),f);assert(selection.select(f.uid,'pointer'));step(1.6);assert.equal(c.focusFish,f);assert(c.persistent.seen.includes('clown'));assert.equal(eco.knowledge(stored.field.clown),1);assert(stored.individuals[f.uid].seconds>=1.2);});
 check('Hover never selects or accumulates knowledge',()=>{actor();selection.hover(500,350);step(3);assert.equal(selection.target(),null);assert.equal(c.focusFish,null);assert.deepEqual([...c.persistent.seen],[]);});
+// Drive the canvas listeners installed by setupControls, with a browser-like
+// lock transition between the acquisition click and the observation click.
+function canvasInput(run) {
+ const app=read('app.js'),canvas=node('ocean'),handlers=new Map();
+ const bindings=app.slice(app.indexOf(' let lookGesture=null;'),app.indexOf(" window.addEventListener('keydown',event=>{if(event.code!=='Escape'"));
+ const originalAdd=canvas.addEventListener;
+ canvas.addEventListener=(type,fn)=>handlers.set(type,fn);
+ canvas.requestPointerLock=()=>{};
+ c.inputCleanup=[];
+ let requests=0;
+ c.lockMouseLook=()=>{requests++;};
+ c.mouseLookUnavailable=()=>{};
+ try{
+  vm.runInContext('(function(){'+bindings+'})()',c);
+  run((type,overrides={})=>handlers.get(type)({type,pointerId:1,pointerType:'mouse',clientX:760,clientY:350,button:0,...overrides}),()=>requests);
+ }finally{
+  canvas.addEventListener=originalAdd;
+  delete canvas.requestPointerLock;delete c.document.pointerLockElement;c.settings.lookLock=false;
+ }
+}
+check('Free mouse-look acquires lock first and the next primary click observes the central actor',()=>{
+ const center=actor('clown-001',[0,-5,-4]);actor('clown-002',[2,-5,-4]);c.settings.lookLock=true;
+ canvasInput((send,requests)=>{
+  send('pointerdown');send('pointerup');assert.equal(requests(),1);assert.equal(selection.target(),null);
+  c.document.pointerLockElement=node('ocean');
+  send('pointerdown',{button:2});send('pointerup',{button:2});assert.equal(selection.target(),null);
+  send('pointerdown');send('pointerup');assert.equal(selection.target(),center);assert.equal(requests(),1);
+  assert.equal(selection.snapshot().source,'pointer');assert.deepEqual([...c.persistent.seen],[]);
+ });
+});
+check('Leaving the canvas clears the stale hover aim before keyboard observation',()=>{
+ const center=actor('clown-001',[0,-5,-4]),side=actor('clown-002',[2,-5,-4]);
+ canvasInput(send=>{
+  send('pointermove');c.observeNearest();assert.equal(selection.target(),side);
+  send('pointerleave');c.observeNearest();assert.equal(selection.target(),center);
+ });
+});
 check('Gamepad B explicitly picks the central animal despite an older pointer over another UID',()=>{const center=actor('clown-001',[0,-5,-4]),side=actor('clown-002',[2,-5,-4]),before=JSON.stringify(c.player);assert.equal(selection.pick(760,350),side);selection.hover(760,350);c.pollGamepad();assert.equal(selection.target(),null);c.pad.buttons[1].pressed=true;c.pollGamepad();assert.equal(selection.target(),center);assert.equal(selection.snapshot().source,'key');assert.equal(JSON.stringify(c.player),before);});
 check('Holding gamepad B cannot silently retarget and releasing it preserves pointer-based keyboard selection',()=>{const first=actor('clown-001',[0,-5,-4]),second=actor('clown-002',[2,-5,-4]);selection.hover(760,350);c.pad.buttons[1].pressed=true;c.pollGamepad();assert.equal(selection.target(),first);first.p=[2,-5,-4];second.p=[0,-5,-4];for(let i=0;i<10;i++)c.pollGamepad();assert.equal(selection.target(),first);c.pad.buttons[1].pressed=false;c.pollGamepad();c.pad.buttons[1].pressed=true;c.pollGamepad();assert.equal(selection.target(),second);c.observeNearest();assert.equal(selection.target(),first);assert.equal(selection.snapshot().source,'key');});
 check('Gamepad B over empty central water clears an earlier selection instead of following the stale pointer',()=>{const side=actor('clown-002',[2,-5,-4]);selection.hover(760,350);assert(selection.select(side.uid,'pointer'));assert.equal(selection.pick(500,350),null);c.pad.buttons[1].pressed=true;c.pollGamepad();assert.equal(selection.target(),null);step(2);assert.equal(c.focusFish,null);assert(node('focusCard').classList.contains('hidden'));assert.deepEqual([...c.persistent.seen],[]);});

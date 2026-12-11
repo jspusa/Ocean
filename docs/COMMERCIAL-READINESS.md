@@ -1,8 +1,6 @@
 # 商用授權與素材來源紀錄
 
-2026-10-30 素材增補：v0.18.48 的兩張岩石圖改用 Poly Haven 的 CC0-1.0 Rock Boulder Dry。作者、精確來源、製作配方與授權全文保留於 [素材聲明](../assets/rock-surface/LICENSE.md)。這項增補取代下方歷史表格中「岩石為程序素材」的現行適用性；其他項目未因此重新完成商業發售稽核。v0.18.43 的外部金目鱸另見 [其素材聲明](../assets/barramundi/LICENSE.md)。
-
-稽核日期：2026-10-23。範圍更新至已發布的 `cb65e02`（0.18.2），涵蓋 0.18 的新魚／授權包裝及後續 CPU／GPU 優化的庫內紀錄。本紀錄只列明可核對的授權、來源及發布條件；不把作者聲明當成獨立權利清查，也不把功能試玩版標為已完成商業發售驗收。
+2026-12-11 依 `56aad422` 的發布內容更新素材清單，核對金目鱸與岩石的上游授權，以及海龜色圖的製作紀錄。遊戲首頁的「關於這片海」可查看作者與來源。2026-10-23 的專案授權與包裝稽核以 `cb65e02` 為基線，尚缺的發售證據列於文末。
 
 現有 [LICENSE](../LICENSE) 是 MIT，明文允許使用、修改、發布、再授權及銷售副本。散布本作或其重要部分時，必須保留其中的版權及許可文字。[CREDITS](../CREDITS.md) 另明示原創程式、程序幾何、貼圖與音樂按該授權提供。這些是目前可用的商用許可依據；授權中的免保證條款仍適用。
 
@@ -10,9 +8,12 @@
 
 | 發布內容 | 可核對的建立方式與證據 | 授權／來源界線 |
 | --- | --- | --- |
-| 遊戲程式、介面、故事、存檔與即時著色器 | `src/`、`CREDITS.md`、`LICENSE` | 本庫以 MIT 提供；未發現發布包內的第三方 JavaScript 程式庫或 CDN 執行依賴 |
-| 地形、珊瑚、動物與船的幾何 | `src/world.js`、`reef_detail.js`、`individuals.js`、`reef_fauna.js`、各 `*_fauna.js`／`*_world.js`；`bake_scene.cjs`、`partition_scene.cjs` | 程序原始碼與編譯流程在庫內；`CREDITS.md` 聲明沒有擷取 Nintendo 或外部模型 |
-| 沙、岩石、珊瑚、龜殼 diffuse／normal 與光紋 | `make_textures.py`、`assets/*_diff.jpg`、`*_nor_gl.jpg`、`caustics.jpg` | 產生器標示為原創程序素材；不是取得外部攝影掃描授權的證據 |
+| 遊戲程式、介面、故事、存檔與即時著色器 | `src/`、`CREDITS.md`、`LICENSE` | 本庫以 MIT 提供，瀏覽器從遊戲的發布包載入程式 |
+| 程序地形、珊瑚、動物與船 | `src/world.js`、`reef_detail.js`、`individuals.js`、`reef_fauna.js`、各生物模組與場景建置工具 | 自製幾何可追溯到庫內的產生器 |
+| 金目鱸的模型、貼圖及其圖鑑渲染 | Microsoft 的 BarramundiFish，經 Khronos glTF Sample Assets 提供，固定上游提交、授權與轉換紀錄見[素材聲明](../assets/barramundi/LICENSE.md) | 與模型直接相關的檔案為 CC0-1.0，Khronos 的上游說明文件有獨立授權 |
+| 沙、珊瑚、龜殼的程序貼圖與光紋 | `make_textures.py`、對應的 `assets/*_diff.jpg`、`*_nor_gl.jpg` 與 `caustics.jpg` | 來源為庫內的程序產生器 |
+| 岩石色圖與法線圖 | Poly Haven 的 Rock Boulder Dry，攝影 Dimitrios Savva，處理 Rico Cilliers。對應檔案與雜湊見[素材聲明](../assets/rock-surface/LICENSE.md) | CC0-1.0 |
+| 海龜色圖 | 供相容使用的 [v0.18.45 皮膚](parity/TURTLE-SKIN-v01845.md) 及目前的 [v0.18.50 全身色圖](parity/TURTLE-ATLAS-v01850-SOURCE.md) | 資料來源為本專案以 imagegen 製作的圖像，全身色圖保有提示詞、原圖及輸出雜湊 |
 | 融合珊瑚資料 | `tools/sculpt_coral.py` → `assets/coral_forms.json` | 原始場函數、亂數種子及等值面產生方式可讀；未附外部掃描資料 |
 | 圖鑑影像與後備圖 | `assets/guide_*.jpg`、`tests/parity/*guide*`／模型渲染工具、各物種模組的 SVG 後備圖 | `CREDITS.md` 記錄 JPEG 由本作模型的 WebGL 棚景製作；SVG 定義在本庫。這是來源紀錄，尚未逐張獨立重製或做影像權利鑑識 |
 | 雙軌音樂 | `compose_music.py`、`music/score.json` → `shallows.mp3`／`blue_silence.mp3` | 可見樂句、合成器、效果與固定種子；作者紀錄聲明不含第三方錄音、soundfont 或任天堂旋律。未做獨立音樂相似性審查 |
@@ -20,7 +21,9 @@
 | 字型 | `src/style.css` 等樣式使用系統字型 | 稽核時沒有 `.ttf`、`.otf`、`.woff` 或 `.woff2` 字型檔；不因 CSS 列出字型名稱取得另行散布該字型的權利 |
 | 生物與原作功能參考連結 | `docs/parity/*REFERENCE.md`、物種條目的 `source`／`sources` | 參考網站的文字、照片、商標及其他內容仍有各自權利；連結與形態研究不等於可把網站照片下載後加入商品 |
 
-外部工具只用於開發：基本網站建置使用 Node.js／Python 標準函式庫；重製貼圖、音樂或珊瑚的選用工具會使用 NumPy、SciPy、Pillow、scikit-image、SoundFile 與 ffmpeg。這些套件或執行檔沒有隨網頁載入。若日後另售含工具或執行環境的套件，應依實際附帶版本保留其授權，不把本庫 MIT 當成第三方工具的授權。
+選用的雙人同游後端使用 Node.js 與 MIT 授權的 `ws` 套件。部署版本由 [server/package-lock.json](../server/package-lock.json) 固定。若發行含該套件的伺服器包或容器，應保留套件隨附的 `node_modules/ws/LICENSE`。
+
+基本網站建置使用 Node.js／Python 標準函式庫。重製貼圖、音樂或珊瑚的選用工具會使用 NumPy、SciPy、Pillow、scikit-image、SoundFile 與 ffmpeg。這些套件或執行檔沒有隨網頁載入。若日後另售含工具或執行環境的套件，應依實際附帶版本保留其授權，不把本庫 MIT 當成第三方工具的授權。
 
 ## 散布包裝與發布證據
 

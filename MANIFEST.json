@@ -1,5 +1,5 @@
 {
-  "version": "0.18.55",
+  "version": "0.18.56",
   "scope": "served game and build sources",
   "files": [
     {
@@ -19,13 +19,13 @@
     },
     {
       "path": "README.md",
-      "bytes": 52376,
-      "sha256": "e5d9c2c2f5428f59f05aac9da706108ae1fcacaf85c990cc952a19ed0c8b04cb"
+      "bytes": 54260,
+      "sha256": "915fb978101393295d9786358b86e7746f9d6780efb03f3515d5d6800ed2210a"
     },
     {
       "path": "VERSION",
       "bytes": 8,
-      "sha256": "eaf61ac78b9401de4e9c4fef4dcdd6ac157f93721d34679b0975794d9ca90d4a"
+      "sha256": "21b59e2b771290f16a4b58352fcc9952ca047a8d9ec7e8301d70578e4d355e95"
     },
     {
       "path": "assets/barramundi/CC0-1.0.txt",
@@ -296,6 +296,16 @@
       "path": "assets/guide_wrasse.jpg",
       "bytes": 11948,
       "sha256": "ea811bbea99a79dc13ecaea10cbd0421e995fa4c79b86af7bf551d7bca46443d"
+    },
+    {
+      "path": "assets/ocean-icon-192.png",
+      "bytes": 3909,
+      "sha256": "3d987c8c07769b60246f57669554a59be83975e1e9d4e8a17f124c5705919461"
+    },
+    {
+      "path": "assets/ocean-icon-512.png",
+      "bytes": 17248,
+      "sha256": "4a677b0e5301950d89c7b293c7c6d85438dfd8f09b2c644902b3937805ca1100"
     },
     {
       "path": "assets/reef-growth.json",
@@ -1309,13 +1319,13 @@
     },
     {
       "path": "build.py",
-      "bytes": 7962,
-      "sha256": "346c51370ed8643992918a39e4e4bc3a779848de420a3f41142d7a777cd06f77"
+      "bytes": 9398,
+      "sha256": "5e860203cb4cc046ceabddb8929da0d850c3d7c9cf5efb7bcc4edb21860d5014"
     },
     {
       "path": "index.html",
-      "bytes": 16833,
-      "sha256": "f1b66d6b71b657e0d26af1faba5f072519d4b079e314613bc149a044080592b7"
+      "bytes": 17050,
+      "sha256": "66fd99b52948df520b5d73bda16a6dcfe8da091d11d1a84d8639396c209d4fcf"
     },
     {
       "path": "music/blue_silence.mp3",
@@ -1334,8 +1344,8 @@
     },
     {
       "path": "ocean.webmanifest",
-      "bytes": 312,
-      "sha256": "be10fce6521292b8c7fe3b2dcdda3d45b01d6690826535434c47d695d6701a6e"
+      "bytes": 617,
+      "sha256": "9609007b4430212e6cecf6de5c6d429ab95da0c98bc45f2b891c3927b3798264"
     },
     {
       "path": "partition_scene.cjs",
@@ -1369,8 +1379,8 @@
     },
     {
       "path": "src/app.js",
-      "bytes": 88415,
-      "sha256": "532b49c4b693017259f9a8614fe3f2aaf5f1cdbad4bb542d80099ffb31dede01"
+      "bytes": 88269,
+      "sha256": "846cc3b9efd59c4538380b8166929c2c36b23d69553bad1517924691aa0c34b7"
     },
     {
       "path": "src/aquarium.js",
@@ -1399,8 +1409,8 @@
     },
     {
       "path": "src/bootstrap.js",
-      "bytes": 124,
-      "sha256": "668d96f8379080b2dd34846484600a602c8b205b6ed3b2bc26ec4bab79c224aa"
+      "bytes": 1230,
+      "sha256": "0dbf088ea8f76b43d47a740602beee93f6f866adbde50918634e41c96a24357f"
     },
     {
       "path": "src/cetacean_world.js",
@@ -1415,7 +1425,7 @@
     {
       "path": "src/config.js",
       "bytes": 841495,
-      "sha256": "b45b88747d6326c5fc338fef76b96f6cae17cb91b200d13bcbb4784a7eded8a2"
+      "sha256": "fbf0783ad42c1f2b864e1b2a60f36d99bf03dca9517c51b0c80499edf7714438"
     },
     {
       "path": "src/deepsea.js",
@@ -1479,8 +1489,8 @@
     },
     {
       "path": "src/gamepad_pointer.js",
-      "bytes": 9862,
-      "sha256": "81aece3701dc00c61c5767e4e0afc5945ca7f8b2a80dacd7c3626a89cd40b902"
+      "bytes": 9871,
+      "sha256": "b1ee595943008a8245c04ff85e5ec932a2744592866fd2c4a9c42c896b597378"
     },
     {
       "path": "src/gamepad_ui.js",
@@ -1504,13 +1514,13 @@
     },
     {
       "path": "src/mobile-controls.js",
-      "bytes": 12837,
-      "sha256": "68a284dae58af8c6b7dcc116ec6f9a14f9ef27b3ce0d19a401d6cf140ac8665a"
+      "bytes": 12820,
+      "sha256": "579fe72fa4e183443c3c721cf0b41a853588e14b8a515bf268ad81aee6437bbf"
     },
     {
       "path": "src/multiplayer.js",
-      "bytes": 15961,
-      "sha256": "5dfbb27918efce19f931bf39c542be4619eff0ebe0c18998a6b0a6020b7df3b3"
+      "bytes": 16354,
+      "sha256": "34b11db4b793e8950cc5fa32e14ee902a0e40b6c70fed21d34d42487f1b103f6"
     },
     {
       "path": "src/navigation.js",
@@ -1544,8 +1554,8 @@
     },
     {
       "path": "src/photography.js",
-      "bytes": 35997,
-      "sha256": "32267693faab46adcc0302752cd5ebafac47aac2b28e6d14f4fee41cba955ca1"
+      "bytes": 36780,
+      "sha256": "38e06fed1c73a5439f4bbd116b004f835387e8e9803457dd3074b09e58bff02e"
     },
     {
       "path": "src/player_contact.js",
@@ -1604,18 +1614,23 @@
     },
     {
       "path": "src/selection.js",
-      "bytes": 8347,
-      "sha256": "c5af922993b0efecd043a22a34b9b9f4849be9fa511dc802b80f5fb812f7c74d"
+      "bytes": 8458,
+      "sha256": "4d576aefef3aae54f95985012d00f73a972cf14ea80d79fc7d3b571e01833a04"
     },
     {
       "path": "src/shell.html",
-      "bytes": 12446,
-      "sha256": "a4e42d2f305a102f704a3850db82695180f9d2ab3f35d67847cbd67c6e366660"
+      "bytes": 12647,
+      "sha256": "733ecca6d9448f666613214ac6d46a33179b86918e4ddd95c6a2ee78687dbcf2"
     },
     {
       "path": "src/ship.js",
-      "bytes": 39166,
-      "sha256": "3b7d825decc1538305c8d66310150fac73a8db0584ed1e08ad3d9fbfafff7264"
+      "bytes": 39223,
+      "sha256": "226cbfd60e0a313d7cefed1e2a0b73a12c4ee9ed4000e667dea9139b21643833"
+    },
+    {
+      "path": "src/startup_guard.js",
+      "bytes": 1734,
+      "sha256": "b14c839a5ef22c01caf40badfe6b36d70a6070ba664fb48151db8bb2875bcd18"
     },
     {
       "path": "src/story.js",
@@ -1624,8 +1639,8 @@
     },
     {
       "path": "src/style.css",
-      "bytes": 59835,
-      "sha256": "eed349ccd9c735c70380c98ea37c25cc445f99678ef059fd44d457d054ca1826"
+      "bytes": 60081,
+      "sha256": "8a365eab6d249e7fc7670fccbf50b226b82b92e6b8df2d0be00e35d1c09d191a"
     },
     {
       "path": "src/trench.js",
@@ -1649,8 +1664,8 @@
     },
     {
       "path": "src/voyage.js",
-      "bytes": 42926,
-      "sha256": "21e67044c2300a82d21d67f0663ea66a22f24476b6b1ab789e1da3cd82bf2305"
+      "bytes": 41808,
+      "sha256": "7c4ee788c10311dcfc31db9cc5f8175bb21dbbdd569915d66b26229306f403fb"
     },
     {
       "path": "src/world.js",

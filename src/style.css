@@ -6,7 +6,7 @@ body{overscroll-behavior:none;touch-action:none}
 button,input,select{font:inherit}
 button{color:inherit;border:0;cursor:pointer;background:transparent;touch-action:manipulation;transition:background .2s,border-color .2s,opacity .2s}
 button:disabled{cursor:wait;opacity:.45}
-button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #e4efce;outline-offset:4px}
+button:focus-visible,a:focus-visible,input:focus-visible,.file-picker:focus-within{outline:2px solid #e4efce;outline-offset:4px}
 button:hover{filter:brightness(1.12)}
 button:active{filter:brightness(.93)}
 a{color:#d7e7c9;text-underline-offset:4px}
@@ -197,7 +197,10 @@ kbd{font:8px var(--mono);border:1px solid #cde7dc55;background:#05263240;padding
 .debrief-actions{display:flex;align-items:center;justify-content:center;gap:16px;flex-wrap:wrap}
 .debrief-actions button{margin:0}
 .debrief-actions .primary{min-width:210px}
-#errorBox{position:fixed;inset:0;z-index:110;display:flex;flex-direction:column;justify-content:center;align-items:center;background:#06232e;padding:35px;text-align:center}
+#errorBox{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;display:flex;flex-direction:column;align-items:center;overflow:auto;touch-action:pan-y;color:var(--ink);background:#06232e;padding:clamp(18px,5vmin,35px);text-align:center}
+#errorBox > *{flex-shrink:0}
+#errorBox > :first-child{margin-top:auto}
+#errorBox > :last-child{margin-bottom:auto}
 #errorBox h2{font-weight:400;font-family:var(--serif)}
 .recovery-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;max-width:650px}
 .recovery-actions button,#sceneStreamingStatus button{min-height:44px;padding:10px 16px;border:1px solid var(--line);border-radius:8px}

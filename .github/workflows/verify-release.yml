@@ -1,0 +1,99 @@
+name: Verify and package Ocean
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  game:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: mcr.microsoft.com/playwright:v1.56.1-noble
+      options: --ipc=host
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify the files shipped by this revision
+        run: |
+          python3 build.py --verify-manifest
+          node tests/parity/scene-partitions.cjs
+      - name: Rebuild the website and offline edition
+        run: |
+          sha256sum index.html src/config.js MANIFEST.json > "$RUNNER_TEMP/ocean-shipped.sha256"
+          python3 build.py --pack-only
+          sha256sum --check "$RUNNER_TEMP/ocean-shipped.sha256"
+          python3 tests/parity/static_check.py
+          node tests/parity/commercial-packaging.cjs
+      - name: Exercise startup, progress recovery, observation and photography
+        run: |
+          python3 tests/parity/reef-growth-pack.py
+          node tests/parity/startup-shell.cjs
+          node tests/parity/startup-recovery.cjs
+          node tests/parity/scene-startup-retry.cjs
+          node tests/parity/save-session.cjs
+          node tests/parity/save-backup.cjs
+          node tests/parity/journal-backup.cjs
+          node tests/parity/keyboard-ownership.cjs
+          node tests/parity/gamepad-pointer.cjs
+          node tests/parity/free-ocean-exploration.cjs
+          node tests/parity/free-swimming.cjs
+          node tests/parity/surface-controls.cjs
+          node tests/parity/selection.cjs
+          node tests/parity/photography.cjs
+          node tests/parity/photography-session.cjs
+          node tests/parity/release-credits.cjs
+      - name: Start a desktop dive, a touch-profile dive and an offline save
+        shell: bash
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ocean-smoke" --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
+          export PLAYWRIGHT_PATH="$RUNNER_TEMP/ocean-smoke/node_modules/playwright-core"
+          export CHROME_PATH="$(node -e 'process.stdout.write(require(process.env.PLAYWRIGHT_PATH).chromium.executablePath())')"
+          test -x "$CHROME_PATH"
+          mkdir -p "$RUNNER_TEMP/ocean-site"
+          ln -s "$GITHUB_WORKSPACE" "$RUNNER_TEMP/ocean-site/Ocean"
+          python3 tests/parity/serve-release-smoke.py "$RUNNER_TEMP/ocean-site" > "$RUNNER_TEMP/ocean-http.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --retry 8 --retry-connrefused --retry-delay 1 --fail --silent http://127.0.0.1:8808/Ocean/VERSION
+          curl --fail --silent --head http://127.0.0.1:8808/Ocean/ | grep -Fi "Content-Security-Policy: script-src 'self'"
+          node tests/parity/live-frame-smoke.cjs http://127.0.0.1:8808/Ocean/
+          node tests/parity/save-session-offline-browser.cjs --software
+      - name: Package the offline game and its notices
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ocean-offline-${{ github.sha }}
+          if-no-files-found: error
+          path: |
+            standalone.html
+            LICENSE
+            CREDITS.md
+            docs/OFFLINE-README.txt
+            assets/**/LICENSE.md
+            assets/**/CC0-1.0.txt
+
+  rooms:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install the locked server dependency
+        run: npm ci --prefix server --ignore-scripts
+      - name: Check and test the room service
+        run: |
+          npm run check --prefix server
+          npm test --prefix server

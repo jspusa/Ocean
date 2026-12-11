@@ -58,7 +58,7 @@ const oceanMultiplayer=(()=>{
   if(client.sendPose(pose)!==false){lastPose=key;lastSent=now;}
  }
  function disconnect(){
-  clearInterval(timer);timer=null;client?.leave();client?.close();client=null;
+  clearInterval(timer);timer=null;client?.close();client=null;
   connection={status:'idle',members:[],pending:[]};lastPose='';lastPanel='';messages=[];releaseRemote();paintHUD();refreshPanel();
  }
  function afterCamera(){
@@ -75,15 +75,22 @@ const oceanMultiplayer=(()=>{
  }
  function statusLabel(){
   if(!endpoint())return '連線服務尚未開放';
-  if(connection.error)return failures[connection.error]||'這次連線未完成，請重新建立或申請。';
   if(connection.status==='reconnecting')return connection.memberId?'連線中斷，正在恢復原房間…':'連線中斷，正在恢復這次連線…';
-  return {idle:'準備一起探索',connecting:'正在連線…',pending:'等待房主批准…',joined:'已加入同游',reconnecting:'連線中斷，正在恢復這次連線…',closed:'同游已結束'}[connection.status]||'連線已結束';
+  if(connection.error)return failures[connection.error]||(connection.status==='joined'?'房間仍在線上，剛才的操作未完成。':'這次連線未完成，請重新建立或申請。');
+  return {idle:'準備一起探索',connecting:'正在連線…',pending:'等待房主批准…',joined:'已加入同游',closed:'同游已結束'}[connection.status]||'連線已結束';
  }
  function memberLabel(m){const self=m.id===connection.memberId,paused=self?!active||!!modal||photoOpen:m.pose?.paused;return m.name+(self?'（你）':'')+' · '+(m.role==='host'?'房主':'同行者')+' · '+(!m.connected?'暫時離線':paused?'暫停／船上':'同游中');}
  function render(){
   panelTitle('DIVE TOGETHER','雙人同游');const joined=!!connection.memberId&&['joined','reconnecting'].includes(connection.status),busy=!joined&&['connecting','pending','reconnecting'].includes(connection.status),available=!!endpoint();
+  if(!available){
+   $('panelBody').innerHTML='<p id="roomStatus" class="feature-result" role="status"></p><p class="panel-note">你可以單人探索所有海域，觀察生物並拍攝照片。</p><button id="roomSoloDive" class="primary"></button>';
+   $('roomSoloDive').textContent=active?'繼續單人潛水':'開始單人潛水';
+   $('roomSoloDive').onclick=()=>{closePanel();if(!active)$('startBtn').click();};
+   refreshPanel();
+   return;
+  }
   $('panelBody').innerHTML='<p id="roomStatus" class="feature-result" role="status"></p><p class="panel-note">目前同步潛水員位置、選用工具與預設訊息。生物互動、水中筆、日夜及外觀配件尚未同步；圖鑑、照片和航程各自保存。</p>'+
-   (!available?'<p class="panel-note">公網同游服務準備中。你可以繼續完整的單人探索；此頁不會嘗試連線。</p>':joined?'<section class="feature-section"><label class="room-label" for="roomShare">房號 · 分享給同行者</label><input class="room-input" id="roomShare" readonly><p class="panel-note">房主批准後才能進入，最多兩人。重新整理或回船會結束本次同游。</p><div id="roomMembers"></div><div id="roomRequests"></div>'+(connection.role==='host'?'<label class="setting-row"><span>接受新的加入申請</span><input id="roomVisits" type="checkbox"></label>':'')+'<div class="feature-toolbar"><button id="roomDive" class="primary">'+(active?'繼續同游':'下水同游')+'</button><button id="roomMap" class="muted-btn">同伴位置</button><button id="roomLeave" class="muted-btn">離開房間</button></div></section><section class="feature-section"><h3>和同伴說一聲</h3>'+Object.entries(labels).map(([category,items])=>'<p class="room-category">'+categories[category]+'</p><div class="room-presets">'+Object.entries(items).map(([id,text])=>'<button class="muted-btn" data-room-preset="'+category+'/'+id+'">'+text+'</button>').join('')+'</div>').join('')+'<ol id="roomMessages" aria-live="polite"></ol></section>':busy?'<button id="roomLeave" class="muted-btn">取消連線／申請</button>':'<section class="feature-section"><label class="room-label" for="roomName">這次同游的顯示名稱</label><input class="room-input" id="roomName" type="text" maxlength="24" autocomplete="off" placeholder="例如：小海"><button id="roomCreate" class="primary">建立雙人房間</button></section><section class="feature-section"><label class="room-label" for="roomCode">加入朋友的房間</label><input class="room-input" id="roomCode" type="text" maxlength="128" autocomplete="off" spellcheck="false" placeholder="貼上房號"><button id="roomRequest" class="muted-btn">申請加入</button></section>')+
+   (joined?'<section class="feature-section"><label class="room-label" for="roomShare">房號 · 分享給同行者</label><input class="room-input" id="roomShare" readonly><p class="panel-note">房主批准後才能進入，最多兩人。重新整理或回船會結束本次同游。</p><div id="roomMembers"></div><div id="roomRequests"></div>'+(connection.role==='host'?'<label class="setting-row"><span>接受新的加入申請</span><input id="roomVisits" type="checkbox"></label>':'')+'<div class="feature-toolbar"><button id="roomDive" class="primary">'+(active?'繼續同游':'下水同游')+'</button><button id="roomMap" class="muted-btn">同伴位置</button><button id="roomLeave" class="muted-btn">離開房間</button></div></section><section class="feature-section"><h3>和同伴說一聲</h3>'+Object.entries(labels).map(([category,items])=>'<p class="room-category">'+categories[category]+'</p><div class="room-presets">'+Object.entries(items).map(([id,text])=>'<button class="muted-btn" data-room-preset="'+category+'/'+id+'">'+text+'</button>').join('')+'</div>').join('')+'<ol id="roomMessages" aria-live="polite"></ol></section>':busy?'<button id="roomLeave" class="muted-btn">取消連線／申請</button>':'<section class="feature-section"><label class="room-label" for="roomName">這次同游的顯示名稱</label><input class="room-input" id="roomName" type="text" maxlength="24" autocomplete="off" placeholder="例如：小海"><button id="roomCreate" class="primary">建立雙人房間</button></section><section class="feature-section"><label class="room-label" for="roomCode">加入朋友的房間</label><input class="room-input" id="roomCode" type="text" maxlength="128" autocomplete="off" spellcheck="false" placeholder="貼上房號"><button id="roomRequest" class="muted-btn">申請加入</button></section>')+
    '<p class="panel-note">只有主動建立或申請時才連線，傳送顯示名稱、位置、方向、工具狀態與預設訊息。照片、個人存檔不會上傳。臨時房間不保存好友；服務重啟或離線過久會結束。</p>';
   if($('roomName')){$('roomName').value=displayName;$('roomName').oninput=e=>{displayName=e.target.value;};$('roomCode').value=joinCode;$('roomCode').oninput=e=>{joinCode=e.target.value;};}
   const start=kind=>{const name=displayName.trim();if(!name||/[\p{Cc}\p{Cf}]/u.test(name)){toast('請輸入 1–24 字的顯示名稱。');$('roomName')?.focus();return;}if(kind==='request'&&!joinCode.trim()){toast('請先貼上朋友的房號。');$('roomCode')?.focus();return;}messages=[];try{const c=ensureClient();if(kind==='create')c.create(name);else c.request(name,joinCode.trim());}catch(_){toast('目前無法連線，請稍後再試。');}};
@@ -125,8 +132,9 @@ const oceanMultiplayer=(()=>{
   const connected=remote.connected&&connection.status==='joined',p=remote.pose.position,[x,y]=chartPoint(p[0],p[2],w,h);ctx.save();ctx.fillStyle=connected?'#f0d39b':'#819d9f';ctx.strokeStyle='#061f28';ctx.lineWidth=2;ctx.translate(x,y);ctx.rotate(remote.pose.yaw);ctx.beginPath();ctx.moveTo(0,-8);ctx.lineTo(-6,7);ctx.lineTo(6,7);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();ctx.save();ctx.font='12px sans-serif';ctx.fillStyle=connected?'#f0d39b':'#819d9f';ctx.textAlign=x>w/2?'right':'left';ctx.fillText(remote.name+' · '+Math.round(-p[1])+' m'+(!connected?' · 離線':remote.pose.paused?' · 暫停':''),x+(x>w/2?-12:12),y-12);ctx.restore();
  }
  function init(){
-  oceanFeatures.addMenu({id:'multiplayer',label:'雙人同游',panel:'multiplayer'});
-  const entry=document.createElement('button');entry.id='welcomeMultiplayer';entry.dataset.feature='multiplayer';entry.textContent='雙人同游';entry.onclick=()=>openPanel('multiplayer');$('shipSettings').before(entry);
+  const roomLabel=endpoint()?'雙人同游':'雙人同游（尚未開放）';
+  oceanFeatures.addMenu({id:'multiplayer',label:roomLabel,panel:'multiplayer'});
+  const entry=document.createElement('button');entry.id='welcomeMultiplayer';entry.dataset.feature='multiplayer';entry.textContent=roomLabel;entry.onclick=()=>openPanel('multiplayer');$('shipSettings').before(entry);
   hud=document.createElement('button');hud.id='roomCompanion';hud.className='room-companion';hud.hidden=true;hud.onclick=()=>openPanel('multiplayer');$('hud').append(hud);
   for(const name of ['blur','focus'])window.addEventListener(name,sendPose);document.addEventListener('visibilitychange',sendPose);
   window.addEventListener('pagehide',disconnect);document.addEventListener('freeze',disconnect);

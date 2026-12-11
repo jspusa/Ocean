@@ -31,7 +31,7 @@ function fixture({lifecycle=false}={}){
  const timers=[];
  if(lifecycle){
   Object.assign(c,{ready:true,prevFocus:null,photoPrevFocus:null,selectedPhoto:null,selectedEntry:0,welcomeTransition:null,
-   setTimeout(fn){timers.push(fn);return timers.length;},clearTimeout(){},oceanPerf:{pause(){}},oceanNavigation:{current:()=>({name:'reef'})},
+   setTimeout(fn){timers.push(fn);return timers.length;},clearTimeout(){},oceanPerf:{pause(){}},oceanNavigation:{current:()=>({name:'reef'})},OceanDiverContact:{reset(){}},
    LANDMARKS:[{spawn:[0,-8,0],yaw:0,pitch:0}],collide:p=>p,nearestPathIndex:()=>0,log(){},setCount(){},updateSoundUI(){},
    oceanDiveUI:{restoreControls(){},sync(){}},renderJournal(){},renderMap(){},renderSettings(){},renderAbout(){},
    voyage:{state:{}},voyageDestination:id=>({id,name:id}),saveVoyage(){}});
