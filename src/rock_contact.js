@@ -62,7 +62,7 @@ const OceanRockContact=(()=>{
   if(!finite3(p)||!finite3(s)||s.some(v=>v<=0)||!Number.isFinite(yaw)||!Number.isFinite(pitch))throw Error('Invalid rock contact pose');
   const i={p:p.slice(),s:s.slice(),c:Math.cos(yaw),q:Math.sin(yaw),cp:Math.cos(pitch),sp:Math.sin(pitch),m,minScale:Math.min(...s)},bounds=corners(m.lo,m.hi,v=>forward(v,i));i.lo=bounds.lo;i.hi=bounds.hi;return i;
  }
- const intersects=(lo,hi,a,b)=>lo.every((v,k)=>v<=b[k]&&hi[k]>=a[k]);
+ const intersects=(lo,hi,a,b)=>lo[0]<=b[0]&&hi[0]>=a[0]&&lo[1]<=b[1]&&hi[1]>=a[1]&&lo[2]<=b[2]&&hi[2]>=a[2];
  function walkBox(m,lo,hi,visit){const stack=[0];while(stack.length){const node=m.nodes[stack.pop()];stats.nodes++;if(!intersects(node.lo,node.hi,lo,hi))continue;if(node.triangles){for(const t of node.triangles){stats.triangles++;if(visit(t)===false)return;}}else stack.push(node.left,node.right);}}
  function rayBox(a,d,lo,hi,limit=Infinity){let near=0,far=limit;for(let k=0;k<3;k++){if(Math.abs(d[k])<1e-14){if(a[k]<lo[k]-EPS||a[k]>hi[k]+EPS)return false;continue;}let x=(lo[k]-a[k])/d[k],y=(hi[k]-a[k])/d[k];if(x>y)[x,y]=[y,x];near=Math.max(near,x);far=Math.min(far,y);if(far<near)return false;}return true;}
  function rayTriangle(a,d,v,minimum=EPS){const e1=sub(v[1],v[0]),e2=sub(v[2],v[0]),h=cross(d,e2),det=dot(e1,h);if(Math.abs(det)<1e-12)return Infinity;const s=sub(a,v[0]),u=dot(s,h)/det;if(u< -1e-9||u>1+1e-9)return Infinity;const q=cross(s,e1),w=dot(d,q)/det;if(w< -1e-9||u+w>1+1e-9)return Infinity;const t=dot(e2,q)/det;return t>=minimum?t:Infinity;}
@@ -70,11 +70,31 @@ const OceanRockContact=(()=>{
  function inside(i,p){if(!i.m.closed)return false;const local=inverse(p,i);if(!local.every((v,k)=>v>=i.m.lo[k]-EPS&&v<=i.m.hi[k]+EPS))return false;return rayHits(i.m,local,[.937,.221,.311]).length%2===1;}
  const closest=OceanTriangleContact.closest;
  function worldTriangle(i,t){return triangle(i.m,t).map(p=>forward(p,i));}
- function nearest(i,p,limit=Infinity,withTriangle=false){let best=limit*limit,result=null;const local=inverse(p,i),distance=n=>n.lo.reduce((sum,v,k)=>sum+Math.max(v-local[k],0,local[k]-n.hi[k])**2,0)*i.minScale*i.minScale,stack=[0];
-  while(stack.length){const n=i.m.nodes[stack.pop()];stats.nodes++;if(distance(n)>best+EPS)continue;if(n.triangles){for(const t of n.triangles){stats.triangles++;const v=worldTriangle(i,t),q=closest(p,v),d=dot(sub(p,q),sub(p,q));if(d<best){best=d;result={point:q,distance:Math.sqrt(d),normal:unit(cross(sub(v[1],v[0]),sub(v[2],v[0])))};if(withTriangle)result.triangle=v;}}}else{const a=i.m.nodes[n.left],b=i.m.nodes[n.right];if(distance(a)<distance(b))stack.push(n.right,n.left);else stack.push(n.left,n.right);}}
+ function nearest(i,p,limit=Infinity,withTriangle=false){let best=limit*limit,result=null;const local=inverse(p,i),stack=[0];
+  function distance(n){
+   const x=Math.max(n.lo[0]-local[0],0,local[0]-n.hi[0]);
+   const y=Math.max(n.lo[1]-local[1],0,local[1]-n.hi[1]);
+   const z=Math.max(n.lo[2]-local[2],0,local[2]-n.hi[2]);
+   return (x*x+y*y+z*z)*i.minScale*i.minScale;
+  }
+  while(stack.length){const n=i.m.nodes[stack.pop()];stats.nodes++;if(distance(n)>best+EPS)continue;if(n.triangles){for(const t of n.triangles){stats.triangles++;const v=worldTriangle(i,t),q=closest(p,v),delta=sub(p,q),d=dot(delta,delta);if(d<best){best=d;result={point:q,distance:Math.sqrt(d),normal:unit(cross(sub(v[1],v[0]),sub(v[2],v[0])))};if(withTriangle)result.triangle=v;}}}else{const a=i.m.nodes[n.left],b=i.m.nodes[n.right];if(distance(a)<distance(b))stack.push(n.right,n.left);else stack.push(n.left,n.right);}}
   return result;
  }
- function candidates(a,b=a,r=0){stats.queries++;const lo=a.map((v,k)=>Math.min(v,b[k])-r-EPS),hi=a.map((v,k)=>Math.max(v,b[k])+r+EPS),from=lo.map(v=>Math.floor(v/CELL)),to=hi.map(v=>Math.floor(v/CELL)),count=to.reduce((n,v,k)=>n*(v-from[k]+1),1);let found;
+ function candidates(a,b=a,r=0){stats.queries++;
+  // Each tile lists a given rock once in catalogue order. A query wholly
+  // inside one tile needs no union when there are no oversized rocks.
+  // Keep typed-array rounding and cross-tile deduplication on the general path.
+  if(!large.length&&Array.isArray(a)){
+   const x0=Math.min(a[0],b[0])-r-EPS,y0=Math.min(a[1],b[1])-r-EPS,z0=Math.min(a[2],b[2])-r-EPS;
+   const x1=Math.max(a[0],b[0])+r+EPS,y1=Math.max(a[1],b[1])+r+EPS,z1=Math.max(a[2],b[2])+r+EPS;
+   const x=Math.floor(x0/CELL),y=Math.floor(y0/CELL),z=Math.floor(z0/CELL);
+   if(x===Math.floor(x1/CELL)&&y===Math.floor(y1/CELL)&&z===Math.floor(z1/CELL)){
+    const ids=tiles.get(x+','+y+','+z),selected=[];
+    if(ids)for(const id of ids){const {lo,hi}=instances[id];if(lo[0]<=x1&&hi[0]>=x0&&lo[1]<=y1&&hi[1]>=y0&&lo[2]<=z1&&hi[2]>=z0)selected.push(id);}
+    stats.candidates+=selected.length;return selected;
+   }
+  }
+  const lo=a.map((v,k)=>Math.min(v,b[k])-r-EPS),hi=a.map((v,k)=>Math.max(v,b[k])+r+EPS),from=lo.map(v=>Math.floor(v/CELL)),to=hi.map(v=>Math.floor(v/CELL)),count=to.reduce((n,v,k)=>n*(v-from[k]+1),1);let found;
   if(count>512)found=instances.map((_,i)=>i);else{const ids=new Set(large);for(let x=from[0];x<=to[0];x++)for(let y=from[1];y<=to[1];y++)for(let z=from[2];z<=to[2];z++)for(const id of tiles.get(x+','+y+','+z)||[])ids.add(id);found=Array.from(ids);}
   const selected=found.filter(id=>intersects(instances[id].lo,instances[id].hi,lo,hi));stats.candidates+=selected.length;return selected;
  }
