@@ -36,7 +36,7 @@ function fixture(mobile){
  const programs=Object.fromEntries(['program','shadowProgram','skyProgram','waterProgram','pointProgram','volumeProgram','volumeFilterProgram','postProgram','aaProgram','shellProgram'].map(key=>[key,{p:key,u:{}}]));
  const width=mobile?390:1280,height=mobile?844:720;
  const renderer=Object.assign(Object.create(Renderer.prototype),{gl,...programs,mobile,width,height,canvas:{width,height},quality:2,fov:69,batches:[],textures:[],
-  shadowSize:1024,dynamicShadowSize:512,lighting:'day',shadowFBO:'static',dynamicShadowFBO:'dynamic',sceneFBO:'main',waterCount:6,frame:0,submersible:true,bubbles:[]});
+  shadowSize:mobile?1024:2048,dynamicShadowSize:mobile?512:1024,lighting:'day',shadowFBO:'static',dynamicShadowFBO:'dynamic',sceneFBO:'main',waterCount:6,frame:0,submersible:true,bubbles:[]});
  const stream=renderer.sceneStream=new SceneStream(renderer,JSON.parse(fs.readFileSync(path.join(scene,'index.json'),'utf8')),'assets/scene/index.json');
  // Hold speculative work at the scheduler boundary. Required chunks use
  // real ready()/request(); background loads are released individually below.

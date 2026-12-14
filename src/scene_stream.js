@@ -145,19 +145,20 @@ class SceneStream{
   gl.deleteBuffer(vb);gl.deleteBuffer(eb);m.resident=false;
   if(!m.shadowPending&&m.batches.some(streamStaticCaster))this.renderer.forceShadow=true;
  }
- trim(keep,now){
+ trimPreloads(keep,ahead){
   // A cut can leave speculative downloads queued for the previous reef.
   // Only drop unstarted work with no explicit waiter or foreground promotion.
-  // The keep set includes lookahead and the return view during a blocked cut.
-  if(this.queue.length){
-   let count=0;
-   for(const job of this.queue){
-    if(job.preloadOnly&&job.priority===1&&!this.chunkMeshes[job.id].some(m=>keep.has(m.id))){
-     this.jobs.delete(job.id);job.resolve();
-    }else this.queue[count++]=job;
-   }
-   this.queue.length=count;
+  // During a blocked swim, lookahead still protects queued work even though
+  // it does not extend the resident mesh retention range until arrival.
+  let count=0;
+  for(const job of this.queue){
+   if(job.preloadOnly&&job.priority===1&&!this.chunkMeshes[job.id].some(m=>keep.has(m.id)||ahead.has(m.id))){
+    this.jobs.delete(job.id);job.resolve();
+   }else this.queue[count++]=job;
   }
+  this.queue.length=count;
+ }
+ trim(keep,now){
   for(const m of this.meshes)if(keep.has(m.id))m.lastNeeded=now;
   if(now-(this.lastTrim||0)<500)return;this.lastTrim=now;
   for(const m of this.meshes)if(m.resident&&!m.pinned&&!keep.has(m.id)&&now-m.lastNeeded>5000)this.release(m);
@@ -181,6 +182,10 @@ class SceneStream{
    // A camera cut may happen after a long pause. Keep the last complete view
    // available for the return action even when its usual eviction age expired.
    if(!ready&&this.lastReadyEye)for(const id of this.needed(this.lastReadyEye))keep.add(id);
+   // The first velocity estimate after a wait includes the stall. Give it
+   // one moving frame to recover before dropping previously projected work.
+   if(this.queue.length&&!(ready&&this.preloadBlocked))this.trimPreloads(keep,ahead);
+   this.preloadBlocked=!ready;
    this.trim(keep,now);
   }
   if(ready){this.lastReadyEye=eye.slice();this.waitStarted=0;this.status(false);}else{if(!this.waitStarted)this.waitStarted=now;if(now-this.waitStarted>250)this.status(true);}
