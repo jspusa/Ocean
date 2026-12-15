@@ -15,7 +15,7 @@ const sha=pixels=>crypto.createHash('sha256').update(Buffer.from(pixels,'base64'
   const initial=await page.evaluate(()=>{renderer.sceneStream.stats();return {...renderer.sceneLoad,totalChunks:renderer.sceneStream.index.chunks.length,totalMeshes:renderer.sceneStream.meshes.length,totalCompressed:renderer.sceneStream.index.chunks.reduce((sum,c)=>sum+c.bytes,0)};});
   assert.equal(initial.streamed,true);assert(initial.residentMeshes>0&&initial.residentMeshes<initial.totalMeshes);assert(initial.fetchedChunks<initial.totalChunks);assert(initial.fetchedBytes<initial.totalCompressed);assert(initial.residentGeometryBytes<46572870);
   assert(requests.some(r=>/assets\/scene\/index\.json/.test(r)));assert(requests.some(r=>/assets\/scene\/.*\.bin\.gz/.test(r)));assert(!requests.some(r=>/reef\.mesh\.gz/.test(r)),'Modular boot must not fetch the complete scene archive');
-  await page.evaluate(async()=>{settings.third=false;settings.adaptive=false;await __prepareView([0,-8,7],[0,-8,-10],8);});
+  await page.evaluate(async()=>{settings.third=false;settings.adaptive=false;OceanDiverContact.reset();await __prepareView([0,-8,7],[0,-8,-10],8);});
   await page.waitForFunction(()=>renderer.sceneStream.jobs.size===0,null,{timeout:120000});
   const before=await page.evaluate(()=>{
    const gl=renderer.gl,pixels=new Uint8Array(renderer.canvas.width*renderer.canvas.height*4);renderer.render(eye,target,t);gl.readPixels(0,0,renderer.canvas.width,renderer.canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
@@ -30,6 +30,9 @@ const sha=pixels=>crypto.createHash('sha256').update(Buffer.from(pixels,'base64'
    const gl=renderer.gl,read=()=>{const a=new Uint8Array(renderer.canvas.width*renderer.canvas.height*4);gl.readPixels(0,0,renderer.canvas.width,renderer.canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,a);return a;};renderer.render(eye,target,t);const prior=read();
    const drawn=renderer.render([766,-7000,-120],[766,-7000,-145],t),after=read();
    const oldRAF=window.requestAnimationFrame,oldFocus=document.hasFocus;window.requestAnimationFrame=()=>0;document.hasFocus=()=>true;window.__freeze=false;eye=[766,-7000,-120];target=[766,-7000,-145];
+   // The waiting path recomputes the camera from the diver. Move the body
+   // with the cut, or the next callback immediately returns to the warm reef.
+   player.p=eye.slice();OceanDiverContact.reset();cameraCut=true;
    const position=player.p.slice(),time=t;keys.add('KeyW');animate(lastTime+1000/60);keys.clear();window.__freeze=true;window.requestAnimationFrame=oldRAF;document.hasFocus=oldFocus;
    return {drawn,priorNonblank:prior.some((v,i)=>i%4!==3&&v>20),held:prior.every((v,i)=>v===after[i]),wait:!!renderer.sceneStream.waitStarted,positionHeld:position.every((v,i)=>v===player.p[i]),timeHeld:time===t};
   });
@@ -41,7 +44,7 @@ const sha=pixels=>crypto.createHash('sha256').update(Buffer.from(pixels,'base64'
    const gl=renderer.gl,deleted=__streamOldStatic.filter(x=>!x.m.resident);return {...renderer.sceneLoad,deletedMeshes:deleted.length,deletedVAOs:deleted.every(x=>!gl.isVertexArray(x.vao)),deletedBuffers:deleted.every(x=>!gl.isBuffer(x.vb)&&!gl.isBuffer(x.eb)),pinnedIntact:__streamPinned.every(x=>x.m.resident&&gl.isBuffer(x.vb)&&gl.isBuffer(x.eb)),gl:gl.getError()};
   });
   assert(deep.deletedMeshes>0);assert.equal(deep.deletedVAOs,true);assert.equal(deep.deletedBuffers,true);assert.equal(deep.pinnedIntact,true);assert(deep.residentGeometryBytes<before.geometryBytes);assert.equal(deep.gl,0);
-  await page.evaluate(async()=>{renderer.sceneStream.lastEye=null;await __prepareView([0,-8,7],[0,-8,-10],8);});
+  await page.evaluate(async()=>{renderer.sceneStream.lastEye=null;OceanDiverContact.reset();await __prepareView([0,-8,7],[0,-8,-10],8);});
   const returned=await page.evaluate(()=>{const gl=renderer.gl;renderer.forceShadow=true;renderer.render(eye,target,t);const a=new Uint8Array(renderer.canvas.width*renderer.canvas.height*4);gl.readPixels(0,0,renderer.canvas.width,renderer.canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,a);let text='';for(let i=0;i<a.length;i+=16384)text+=String.fromCharCode(...a.subarray(i,i+16384));return {pixels:btoa(text),gl:gl.getError(),pinnedIntact:__streamPinned.every(x=>x.m.resident&&gl.isBuffer(x.vb)&&gl.isBuffer(x.eb))};});
   assert.equal(sha(returned.pixels),sha(before.pixels),'Reacquired reef geometry must produce the same fixed-time pixels');assert.equal(returned.gl,0);assert.equal(returned.pinnedIntact,true);assert(!requests.some(r=>/reef\.mesh\.gz/.test(r)));
   const row={mobile,initial,reefGeometryBytes:before.geometryBytes,deep,gate,reefSHA256:sha(before.pixels),returnedSHA256:sha(returned.pixels),legacyArchiveRequests:requests.filter(r=>/reef\.mesh\.gz/.test(r)).length};rows.push(row);

@@ -51,10 +51,11 @@ function waitForSceneUploadFrame(signal){
   frame=requestAnimationFrame(()=>{frame=null;cleanup();resolve();});
  });
 }
+function streamStaticCaster(b){return b.shadow&&!b.dynamic&&b.kind!==3;}
 function streamBatchNear(b,eye,padding=0,lodScale=1){
  if(!b.visible)return false;
  const reach=(b.maxDistance||220)*lodScale+.6+padding,limit=reach*reach;
- const shadow=b.shadow&&!b.dynamic&&b.kind!==3,cx=Math.round(eye[0]/16)*16,cy=Math.round(eye[1]/16)*16-4,cz=Math.round(eye[2]/16)*16-12;
+ const shadow=streamStaticCaster(b),cx=Math.round(eye[0]/16)*16,cy=Math.round(eye[1]/16)*16-4,cz=Math.round(eye[2]/16)*16-12;
  for(const f of b.instances){const p=f.p;let x=p[0]-eye[0],y=p[1]-eye[1],z=p[2]-eye[2];if(x*x+(b.material===1?0:y*y)+z*z<=limit)return true;
   if(shadow){x=p[0]-cx;y=p[1]-cy;z=p[2]-cz;if(x*x+y*y+z*z<=limit)return true;}}
  return false;
@@ -71,7 +72,7 @@ function streamPreloadEyes(eye,previous,seconds){
 class SceneStream{
  constructor(renderer,index,url){
   this.renderer=renderer;this.index=index;this.url=new URL(url,location.href);this.queue=[];this.jobs=new Map();this.retryAfter=new Map();this.failures=new Map();this.requiredMissing=new Set();this.active=0;this.downloaded=0;this.fetched=new Set();this.disposed=false;this.lastEye=null;this.lastTime=0;this.padding=48;
-  this.meshes=index.meshes.map((meta,id)=>({id,meta,batches:[],pinned:false,resident:false,lastNeeded:0}));
+  this.meshes=index.meshes.map((meta,id)=>({id,meta,batches:[],pinned:false,resident:false,shadowPending:false,lastNeeded:0}));
   this.chunkMeshes=index.chunks.map(()=>[]);for(const m of this.meshes)this.chunkMeshes[m.meta.chunk].push(m);
   for(const meta of index.batches){const instances=meta.instanceIDs.map(id=>index.nodes[id]),b=renderer.deferredBatch(meta,instances),m=this.meshes[meta.meshID];b.streamMesh=meta.meshID;m.batches.push(b);if(b.dynamic||b.sceneRole==='research-vessel')m.pinned=true;}
  }
@@ -83,7 +84,7 @@ class SceneStream{
   const required=new Set(),preload=new Set(),keep=new Set(),scale=this.scale(),cx=Math.round(eye[0]/16)*16,cy=Math.round(eye[1]/16)*16-4,cz=Math.round(eye[2]/16)*16-12;
   for(const m of this.meshes){let matches=m.pinned?7:0;
    if(!m.pinned)for(const b of m.batches){
-    if(!b.visible)continue;const reach=(b.maxDistance||220)*scale+.6,required2=reach*reach,preload2=(reach+48)**2,keep2=(reach+128)**2,shadow=b.shadow&&!b.dynamic&&b.kind!==3;
+    if(!b.visible)continue;const reach=(b.maxDistance||220)*scale+.6,required2=reach*reach,preload2=(reach+48)**2,keep2=(reach+128)**2,shadow=streamStaticCaster(b);
     for(const f of b.instances){const p=f.p;let x=p[0]-eye[0],y=p[1]-eye[1],z=p[2]-eye[2],distance=x*x+(b.material===1?0:y*y)+z*z;
      if(shadow){x=p[0]-cx;y=p[1]-cy;z=p[2]-cz;distance=Math.min(distance,x*x+y*y+z*z);}
      if(distance<=required2)matches|=1;if(distance<=preload2)matches|=2;if(distance<=keep2)matches|=4;
@@ -95,19 +96,23 @@ class SceneStream{
   }
   return {required,preload,keep};
  }
- request(id,priority=0,{startup=false}={}){
+ request(id,priority=0,{startup=false,preloadOnly=false}={}){
   if(this.disposed)return Promise.reject(new Error('region stream disposed'));
-  if(this.jobs.has(id)){const job=this.jobs.get(id);job.priority=Math.min(job.priority,priority);return job.promise;}
+  if(this.jobs.has(id)){
+   const job=this.jobs.get(id);job.priority=Math.min(job.priority,priority);
+   if(!preloadOnly)job.preloadOnly=false;
+   return job.promise;
+  }
   if((this.failures.get(id)||0)>=3)return Promise.reject(new Error('region needs manual retry'));
   if((this.retryAfter.get(id)||0)>performance.now())return Promise.reject(new Error('region retry pending'));
-  const job={id,priority,startup,controller:new AbortController()};job.promise=new Promise((resolve,reject)=>{job.resolve=resolve;job.reject=reject;});this.jobs.set(id,job);this.queue.push(job);this.pump();return job.promise;
+  const job={id,priority,startup,preloadOnly,controller:new AbortController()};job.promise=new Promise((resolve,reject)=>{job.resolve=resolve;job.reject=reject;});this.jobs.set(id,job);this.queue.push(job);this.pump();return job.promise;
  }
  enqueue(id,priority){
   // One observer per request, even if several meshes share its chunk and the
   // player waits thousands of frames. No rejected promises during backoff.
   const job=this.jobs.get(id);if(job){job.priority=Math.min(job.priority,priority);return;}
   if((this.failures.get(id)||0)>=3||(this.retryAfter.get(id)||0)>performance.now()||this.disposed)return;
-  this.request(id,priority).catch(error=>this.failed(error));
+  this.request(id,priority,{preloadOnly:priority===1}).catch(error=>this.failed(error));
  }
  pump(){
   while(!this.disposed&&this.active<3&&this.queue.length){this.queue.sort((a,b)=>a.priority-b.priority);const job=this.queue.shift();this.active++;
@@ -125,7 +130,9 @@ class SceneStream{
   let started=performance.now();
   for(const m of this.chunkMeshes[id]){if(m.resident)continue;const d=m.meta,mesh={vertices:new Float32Array(bytes,d.vertexOffset,d.vertexFloats),indices:new Uint32Array(bytes,d.indexOffset,d.indexCount),radius:d.radius};
    for(const b of m.batches)this.renderer.attachBatchMesh(b,mesh);
-   m.resident=true;m.lastNeeded=performance.now();this.renderer.forceShadow=true;
+   // A chunk can contain meshes outside both the camera and light ranges.
+   // Only a required mesh can enter a completed static shadow pass.
+   m.resident=true;m.lastNeeded=performance.now();m.shadowPending=m.batches.some(streamStaticCaster);
    if(performance.now()-started>4){await waitForSceneUploadFrame(signal);started=performance.now();}if(this.disposed||signal?.aborted)throw Error('region stream disposed');
   }
   this.renderer.dirty=true;this.stats();
@@ -135,7 +142,21 @@ class SceneStream{
   const gl=this.renderer.gl,vb=m.batches[0].vb,eb=m.batches[0].eb;
   // Delete every VAO referencing these buffers before deleting the buffers.
   for(const b of m.batches){gl.deleteVertexArray(b.vao);gl.deleteBuffer(b.ib);b.vao=b.vb=b.eb=b.ib=null;b.drawCount=0;b._uploadedData=null;}
-  gl.deleteBuffer(vb);gl.deleteBuffer(eb);m.resident=false;this.renderer.forceShadow=true;
+  gl.deleteBuffer(vb);gl.deleteBuffer(eb);m.resident=false;
+  if(!m.shadowPending&&m.batches.some(streamStaticCaster))this.renderer.forceShadow=true;
+ }
+ trimPreloads(keep,ahead){
+  // A cut can leave speculative downloads queued for the previous reef.
+  // Only drop unstarted work with no explicit waiter or foreground promotion.
+  // During a blocked swim, lookahead still protects queued work even though
+  // it does not extend the resident mesh retention range until arrival.
+  let count=0;
+  for(const job of this.queue){
+   if(job.preloadOnly&&job.priority===1&&!this.chunkMeshes[job.id].some(m=>keep.has(m.id)||ahead.has(m.id))){
+    this.jobs.delete(job.id);job.resolve();
+   }else this.queue[count++]=job;
+  }
+  this.queue.length=count;
  }
  trim(keep,now){
   for(const m of this.meshes)if(keep.has(m.id))m.lastNeeded=now;
@@ -146,7 +167,13 @@ class SceneStream{
  update(eye,prefetch=true){
   const now=performance.now(),ranges=prefetch?this.neededRanges(eye):null,required=ranges?ranges.required:this.needed(eye);let ready=true;
   this.requiredMissing.clear();
-  for(const id of required){const m=this.meshes[id];if(!m.resident){ready=false;this.requiredMissing.add(m.meta.chunk);this.enqueue(m.meta.chunk,0);}}
+  for(const id of required){
+   const m=this.meshes[id];
+   if(!m.resident){ready=false;this.requiredMissing.add(m.meta.chunk);this.enqueue(m.meta.chunk,0);}
+   // Both selectors include the rounded light centre. Carry a refresh over
+   // blocked and readiness-only updates until the renderer actually draws it.
+   else if(m.shadowPending){m.shadowPending=false;this.renderer.forceShadow=true;}
+  }
   if(prefetch){
    const points=streamPreloadEyes(eye,this.lastEye,(now-this.lastTime)/1000);
    this.lastEye=eye.slice();this.lastTime=now;
@@ -155,6 +182,10 @@ class SceneStream{
    // A camera cut may happen after a long pause. Keep the last complete view
    // available for the return action even when its usual eviction age expired.
    if(!ready&&this.lastReadyEye)for(const id of this.needed(this.lastReadyEye))keep.add(id);
+   // The first velocity estimate after a wait includes the stall. Give it
+   // one moving frame to recover before dropping previously projected work.
+   if(this.queue.length&&!(ready&&this.preloadBlocked))this.trimPreloads(keep,ahead);
+   this.preloadBlocked=!ready;
    this.trim(keep,now);
   }
   if(ready){this.lastReadyEye=eye.slice();this.waitStarted=0;this.status(false);}else{if(!this.waitStarted)this.waitStarted=now;if(now-this.waitStarted>250)this.status(true);}
