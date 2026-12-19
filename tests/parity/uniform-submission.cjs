@@ -16,7 +16,7 @@ const comparableSource=replaceOnce(replaceOnce(source,'outer:.62,inner:.98,stren
 const legacyShadowSource=replaceOnce(replaceOnce(comparableSource,
  'if(this.sunless)this._shadowMapDirty=true;\n  else if(refreshShadow){','if(refreshShadow){'),
  'if(!this.sunless){\n  g.bindFramebuffer(g.FRAMEBUFFER,this.dynamicShadowFBO);','{\n  g.bindFramebuffer(g.FRAMEBUFFER,this.dynamicShadowFBO);');
-const legacySubmissionSource=replaceOnce(legacyShadowSource,'if(!this.sunless){this.common(this.waterProgram,eye,this.vp,t);','{this.common(this.waterProgram,eye,this.vp,t);');
+const legacySubmissionSource=replaceOnce(legacyShadowSource,'if(!this.sunless){\n   this.waterRows(eye);','{\n   this.waterRows(eye);');
 const addedUniforms=Object.freeze({program:['uSunless'],volumeProgram:['uSunless'],pointProgram:['uSun','uLightDir','uLightColor','uDepth','uResolution','uExposure','uClarity','uPhotoAperture','uPhotoFocus']});
 const authoredAdditionCount=Object.values(addedUniforms).reduce((sum,names)=>sum+names.length,0);
 const isAdded=row=>addedUniforms[row.program]?.includes(row.name)===true;
@@ -65,9 +65,15 @@ function legacyOrder(rows){
  return [...others.slice(0,volume),...points.map(row=>({...row,pass:'colour'})),...others.slice(volume)];
 }
 function projectedFrame(frame){
- const active=legacyOrder(frame.active.filter(row=>!isAdded(row)));
+ // The frozen v0.18 hashes predate the v45 slot-five sampler rename.
+ // Project just the verified name while retaining unit, order and method.
+ const legacyName=(program,name)=>program==='program'&&name==='uTurtleSkin'?'uShellN':name;
+ assert(!frame.active.some(row=>row.program==='program'&&row.name==='uShellN'));
+ const slot=frame.active.filter(row=>row.program==='program'&&row.name==='uTurtleSkin');
+ assert.equal(slot.length,1);assert.equal(slot[0].method,'uniform1i');assert.deepEqual(slot[0].values,[5]);
+ const active=legacyOrder(frame.active.filter(row=>!isAdded(row)).map(row=>({...row,name:legacyName(row.program,row.name)})));
  const draws=legacyOrder(frame.draws).map(({values,...draw})=>{
-  const legacyValues=Object.fromEntries(Object.entries(values).filter(([name])=>!isAdded({program:draw.program,name})));
+  const legacyValues=Object.fromEntries(Object.entries(values).filter(([name])=>!isAdded({program:draw.program,name})).map(([name,value])=>[legacyName(draw.program,name),value]));
   return {...draw,...(draw.program==='aaProgram'?{vao:'post-vao'}:{}),state:digest(legacyValues)};
  });
  return {activeCalls:active.length,activeHash:digest(active),draws};

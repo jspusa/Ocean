@@ -4,7 +4,13 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),zlib=require('node:zlib'),crypto=require('node:crypto');
 const {MODULES,fingerprint}=require('./scene_inputs.cjs'),inputs=fingerprint(__dirname);
-const R=__dirname,ctx=vm.createContext({console,Float32Array,Uint32Array,Math,Map,Set,Date,SCULPTED_CORAL:JSON.parse(fs.readFileSync(path.join(R,'assets/coral_forms.json'),'utf8'))});
+// Use the VM's own built-ins for the millions of geometry operations. Recent
+// Node versions can avoid proxy lookups on every Math access. Keep the same
+// bounded phases and the original context on older Node releases.
+const R=__dirname,globals={console,SCULPTED_CORAL:JSON.parse(fs.readFileSync(path.join(R,'assets/coral_forms.json'),'utf8'))};
+const ctx=vm.constants?.DONT_CONTEXTIFY
+ ?Object.assign(vm.createContext(vm.constants.DONT_CONTEXTIFY),globals)
+ :vm.createContext({...globals,Float32Array,Uint32Array,Math,Map,Set,Date});
 for(const n of MODULES)vm.runInContext(fs.readFileSync(path.join(R,'src',n),'utf8'),ctx,{filename:n});
 // Give each offline phase its own bounded guard and a visible completion
 // record. The shared context and statement order are unchanged; no stage may

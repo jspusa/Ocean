@@ -118,16 +118,23 @@ const oceanBarramundi=(()=>{
     if(!renderer.prepareImportedMaterial())throw failure('material-unavailable');
     const urls=typeof BARRAMUNDI_ASSETS!=='undefined'?BARRAMUNDI_ASSETS:{},buffer=await fetchExact(urls.geometry,geometryInfo.bytes,geometryInfo.sha256,controller.signal);current();
     const geometry=decodeGeometry(buffer);
+    // Fetch and verify the three compressed maps together. Each decode waits
+    // for the preceding upload so bitmap memory and texture order stay bounded.
+    let upload=Promise.resolve();
     for(const [index,map] of maps[profile].entries()){
-     const bytes=await fetchExact(urls[map.key],map.bytes,map.sha,controller.signal);current();
-     const bitmap=await abortable(createImageBitmap(new Blob([bytes],{type:'image/png'}),{imageOrientation:'none',premultiplyAlpha:'none',colorSpaceConversion:'none'}),controller.signal,late=>late.close());
-     try{current();if(bitmap.width!==profile||bitmap.height!==profile)throw failure('texture-dimensions');material.textures.push(uploadTexture(renderer,bitmap,index===0));}finally{bitmap.close();}
+     const transfer=fetchExact(urls[map.key],map.bytes,map.sha,controller.signal);
+     upload=Promise.all([upload,transfer]).then(async([,bytes])=>{
+      current();
+      const bitmap=await abortable(createImageBitmap(new Blob([bytes],{type:'image/png'}),{imageOrientation:'none',premultiplyAlpha:'none',colorSpaceConversion:'none'}),controller.signal,late=>late.close());
+      try{current();if(bitmap.width!==profile||bitmap.height!==profile)throw failure('texture-dimensions');material.textures.push(uploadTexture(renderer,bitmap,index===0));}finally{bitmap.close();}
+     });
     }
-    current();material.ready=true;
+    await upload;current();material.ready=true;
     const batch=renderer.batch({indexed:geometry.indexed,material:18,species:SPECIES.indexOf(species),shadow:true,importedMaterial:material},[actor],13,true);
     batch.maxDistance=60;batch.sceneRole='barramundi';batch.importedMaterial=material;
     state.batch=batch;state.material=material;state.state='ready';actor.assetReady=true;renderer.dirty=true;renderer.forceShadow=true;return true;
    }catch(error){
+    controller.abort(); // A failed map may have siblings still in flight.
     releaseMaterial(renderer,material);
     if(state.generation===generation){state.state='error';state.errorCode=timedOut?'timeout':error.code||'asset-failed';actor.assetReady=false;}
     return false;

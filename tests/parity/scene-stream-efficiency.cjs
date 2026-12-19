@@ -37,6 +37,33 @@ check('steady production updates reduce repeated position reads without changing
   console.log('  position reads '+JSON.stringify(eye)+': '+before+' -> '+after);assert(after<before*.8,'A steady frame must avoid three separate current-eye scans');
  }
 });
+check('moving frames reject remote meshes before exact directional probes',()=>{
+ for(const mobile of [false,true])for(const eye of [[0,-8,7],[390,-32,-184],[766,-7000,-120]])for(const speed of [2.35,260]){
+  const f=fixture();f.renderer.mobile=mobile;
+  const previous=eye.slice();previous[0]-=speed/60;f.frame(previous);
+  // The old moving path used one combined current scan, then repeated the
+  // full selector at each three-second lookahead sample.
+  f.reset();f.stream.neededRanges(eye);
+  const steps=Math.ceil(speed*3/64);
+  for(let k=1;k<=steps;k++)f.stream.needed([eye[0]+speed*3*k/steps,eye[1],eye[2]],48);
+  const before=f.reads,after=f.frame(eye);
+  console.log('  moving position reads',mobile,eye,speed,before,'->',after);
+  assert(after<before*.8,'Projected travel must avoid repeated full-world scans');
+ }
+});
+check('diagonal and vertical currents preserve exact request order near rounded light cells',()=>{
+ for(const mobile of [false,true])for(const quality of [0,1,2]){
+  const f=fixture();f.renderer.mobile=mobile;f.renderer.quality=quality;
+  for(const eye of [[7.99,-8.01,7.99],[24.01,-24.01,-8.01],[51,-97,110],[766,-7000,-120]])
+   for(const delta of [[.04,.04,.04],[-.05,0,-.05],[0,-4.25,0],[0,4.25,0],[3,-1,3],[-3,1,-3]]){
+    for(const m of f.stream.meshes)m.resident=true;
+    f.frame(eye);
+    const end=eye.map((v,i)=>v+delta[i]),required=f.stream.needed(end);
+    for(const m of f.stream.meshes)m.resident=required.has(m.id);
+    f.frame(end);
+   }
+ }
+});
 check('all live ranges preserve selectors across qualities, shadow centres and continuous travel',()=>{
  const views=[[0,-8,7],[-8.1,-8.1,-8.1],[-24.1,-24.1,-24.1],[390,-32,-184],[766,-7000,-120]];
  for(const mobile of [false,true])for(const quality of [0,1,2])for(const speed of [0,5,260]){
