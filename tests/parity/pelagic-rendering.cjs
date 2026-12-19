@@ -11,7 +11,7 @@ function collect(batches,distance,mobile=false,quality=2){
  const draws=[],uniforms={};let framebuffer;
  // Stub only GPU IO. Production render(), culling and instance encoding run.
  const gl=new Proxy({bindFramebuffer:(_,value)=>{framebuffer=value;},uniform3f:(name,...values)=>{uniforms[name]=values;}},{get:(object,key)=>object[key]||(()=>{})});
- const renderer=Object.assign(Object.create(Renderer.prototype),{gl,batches,mobile,quality,width:800,height:600,canvas:{width:800,height:600},shadowSize:2048,dynamicShadowSize:1024,lighting:'day',textures:[],shadowFBO:'static',dynamicShadowFBO:'dynamic',sceneFBO:'colour',shadowProgram:{},program:{},skyProgram:{},waterProgram:{},forceShadow:true,frustum:()=>planes,uniform:(_,name)=>name,bindTex(){},speciesUniforms(){},common(program){if(program===this.waterProgram)throw stop;},drawBatch(b){draws.push({id:b.id,pass:framebuffer,count:b.drawCount,bounds:uniforms.uLODBounds?.slice()});}});
+ const renderer=Object.assign(Object.create(Renderer.prototype),{gl,batches,mobile,quality,width:800,height:600,canvas:{width:800,height:600},shadowSize:2048,dynamicShadowSize:1024,lighting:'day',textures:[],shadowFBO:'static',dynamicShadowFBO:'dynamic',sceneFBO:'colour',shadowProgram:{},program:{},skyProgram:{},waterProgram:{},waterCount:6,forceShadow:true,frustum:()=>planes,uniform:(_,name)=>name,bindTex(){},speciesUniforms(){},common(program){if(program===this.waterProgram)throw stop;},drawBatch(b){draws.push({id:b.id,pass:framebuffer,count:b.drawCount,bounds:uniforms.uLODBounds?.slice()});}});
  try{renderer.render([0,0,distance],[0,0,-1],12);}catch(error){if(error!==stop)throw error;}
  return draws;
 }

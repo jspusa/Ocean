@@ -34,6 +34,9 @@ def run_case(mutation):
         put('src/style.css','body {}')
         put('src/mobile-controls.css','body {}')
         put('assets/coral_forms.json','{}')
+        for asset in (ROOT/'assets/barramundi').iterdir():
+            if asset.is_file():
+                put('assets/barramundi/'+asset.name,'fixture')
         (folder/'music').mkdir()
         archive=b'isolated archive fixture, not a real scene'
         (folder/'assets/reef.mesh.gz').write_bytes(archive)

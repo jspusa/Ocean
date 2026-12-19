@@ -78,23 +78,34 @@ class SceneStream{
  }
  scale(){const r=this.renderer;return r.mobile?(r.quality===0?.64:.82):(r.quality===0?.75:1);}
  needed(eye,padding=0){const ids=new Set(),scale=this.scale();for(const m of this.meshes)if(m.pinned||m.batches.some(b=>streamBatchNear(b,eye,padding,scale)))ids.add(m.id);return ids;}
- neededRanges(eye){
+ neededRanges(eye,destination=null){
   // The current view uses three paddings. Classify them in one live traversal,
   // so moved instances, visibility and quality edits cannot leave stale bounds.
   const required=new Set(),preload=new Set(),keep=new Set(),scale=this.scale(),cx=Math.round(eye[0]/16)*16,cy=Math.round(eye[1]/16)*16-4,cz=Math.round(eye[2]/16)*16-12;
-  for(const m of this.meshes){let matches=m.pinned?7:0;
+  // All projected eyes lie on the current-to-destination segment. The
+  // rounded light centre can move up to 8 m per axis plus a 12 m offset.
+  // Enclose both paths, with another metre for roundoff, in this live scan.
+  const route=destination?[]:null,end=destination||eye;
+  const x0=Math.min(eye[0],end[0])-21,x1=Math.max(eye[0],end[0])+21;
+  const y0=Math.min(eye[1],end[1])-21,y1=Math.max(eye[1],end[1])+21;
+  const z0=Math.min(eye[2],end[2])-21,z1=Math.max(eye[2],end[2])+21;
+  for(const m of this.meshes){let matches=m.pinned?7:0,possible=false;
    if(!m.pinned)for(const b of m.batches){
     if(!b.visible)continue;const reach=(b.maxDistance||220)*scale+.6,required2=reach*reach,preload2=(reach+48)**2,keep2=(reach+128)**2,shadow=streamStaticCaster(b);
+    const radius=Math.abs(reach+48);
     for(const f of b.instances){const p=f.p;let x=p[0]-eye[0],y=p[1]-eye[1],z=p[2]-eye[2],distance=x*x+(b.material===1?0:y*y)+z*z;
      if(shadow){x=p[0]-cx;y=p[1]-cy;z=p[2]-cz;distance=Math.min(distance,x*x+y*y+z*z);}
      if(distance<=required2)matches|=1;if(distance<=preload2)matches|=2;if(distance<=keep2)matches|=4;
      if(matches===7)break;
+     if(route&&!possible&&!(matches&2)&&p[0]>=x0-radius&&p[0]<=x1+radius&&p[2]>=z0-radius&&p[2]<=z1+radius&&
+        (b.material===1||(p[1]>=y0-radius&&p[1]<=y1+radius)))possible=true;
     }
     if(matches===7)break;
    }
    if(matches&1)required.add(m.id);if(matches&2)preload.add(m.id);if(matches&4)keep.add(m.id);
+   if(possible&&!(matches&2))route.push(m);
   }
-  return {required,preload,keep};
+  return {required,preload,keep,route};
  }
  request(id,priority=0,{startup=false,preloadOnly=false}={}){
   if(this.disposed)return Promise.reject(new Error('region stream disposed'));
@@ -165,7 +176,8 @@ class SceneStream{
   this.stats();
  }
  update(eye,prefetch=true){
-  const now=performance.now(),ranges=prefetch?this.neededRanges(eye):null,required=ranges?ranges.required:this.needed(eye);let ready=true;
+  const now=performance.now(),points=prefetch?streamPreloadEyes(eye,this.lastEye,(now-this.lastTime)/1000):null;
+  const ranges=prefetch?this.neededRanges(eye,points.length>1?points[points.length-1]:null):null,required=ranges?ranges.required:this.needed(eye);let ready=true;
   this.requiredMissing.clear();
   for(const id of required){
    const m=this.meshes[id];
@@ -175,9 +187,12 @@ class SceneStream{
    else if(m.shadowPending){m.shadowPending=false;this.renderer.forceShadow=true;}
   }
   if(prefetch){
-   const points=streamPreloadEyes(eye,this.lastEye,(now-this.lastTime)/1000);
    this.lastEye=eye.slice();this.lastTime=now;
-   const ahead=ranges.preload,keep=ranges.keep;for(let point=1;point<points.length;point++)for(const id of this.needed(points[point],48))ahead.add(id);
+   const ahead=ranges.preload,keep=ranges.keep,scale=this.scale();
+   // Preserve point order and mesh order. Only exact selector hits enqueue.
+   for(let point=1;point<points.length;point++)for(const m of ranges.route){
+    if(!ahead.has(m.id)&&m.batches.some(b=>streamBatchNear(b,points[point],48,scale)))ahead.add(m.id);
+   }
    if(ready)for(const id of ahead){keep.add(id);const m=this.meshes[id];if(!m.resident)this.enqueue(m.meta.chunk,1);}
    // A camera cut may happen after a long pause. Keep the last complete view
    // available for the return action even when its usual eviction age expired.

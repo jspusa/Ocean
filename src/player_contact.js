@@ -99,7 +99,12 @@ const OceanDiverContact=(()=>{
   if(length(sub(q.p,previous.p))>epsilon){
    if(!clear(q)){const fixed=repair(q);q=fixed?translate(previous,fixed.p):copy(previous);if(!clear(q))q=copy(previous);}
   }else q=copy(previous);
-  if(dy===0&&dp===0&&q.p.every((v,k)=>v===previous.p[k]))return copy(previous);
+  if(dy===0&&dp===0){
+   if(q.p.every((v,k)=>v===previous.p[k]))return copy(previous);
+   // A translated pose reaching here already passed clear(q). No turn means
+   // the same eight spheres. Still refresh the margin for the next step.
+   return remember({...q,yaw:desired.yaw,pitch:desired.pitch});
+  }
   const turn={...q,yaw:desired.yaw,pitch:desired.pitch},hit=sweep(q,turn,arc);
   const fraction=hit?Math.max(0,hit.fraction-.002):1;
   const rotated={...q,yaw:q.yaw+dy*fraction,pitch:q.pitch+dp*fraction};

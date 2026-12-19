@@ -1658,11 +1658,53 @@ class Renderer{
   // Quadratic spacing concentrates displacement geometry near the swimmer and leaves
   // the horizon cheap. The wave field stays in world coordinates as this grid follows.
   const coordinate=i=>{const t=i/segments*2-1;return Math.sign(t)*t*t*1400;};
+  this.waterCoordinates=Float32Array.from({length:segments+1},(_,i)=>coordinate(i));
+  this.waterPlanes=new Float64Array(6*3);
   for(let z=0;z<segments;z++)for(let x=0;x<segments;x++){
    const x0=coordinate(x),x1=coordinate(x+1),z0=coordinate(z),z1=coordinate(z+1);
    positions.push(x0,0,z0,x0,0,z1,x1,0,z1,x0,0,z0,x1,0,z1,x1,0,z0);
   }
   this.waterCount=positions.length/3;this.waterVAO=g.createVertexArray();g.bindVertexArray(this.waterVAO);this.waterBuffer=g.createBuffer();g.bindBuffer(g.ARRAY_BUFFER,this.waterBuffer);g.bufferData(g.ARRAY_BUFFER,new Float32Array(positions),g.STATIC_DRAW);this.attr(0,3,12,0);g.bindVertexArray(null);
+ }
+ waterRows(eye){
+  // Keep a contiguous strip of the original grid, including both boundary
+  // cells. A grid without the matching row layout must be submitted in full.
+  this.waterFirst=0;this.waterVisible=this.waterCount;
+  const grid=this.waterCoordinates,planes=this.waterPlanes;
+  if(!grid||!planes)return;
+  const n=grid.length-1,extent=grid[n],v=this.renderVP,o=this.renderOrigin;
+  const x=Math.fround(eye[0])-o[0],z=Math.fround(eye[2])-o[2];
+  // Project each clip half-space onto the XZ plane of the camera-centred
+  // grid. Even with all ten waves unfiltered, sum(slope/frequency) < 0.5 m.
+  // Allow a full metre plus outward slack for Float32 world and clip math.
+  let k=0;
+  for(let axis=0;axis<3;axis++)for(let s=-1;s<=1;s+=2){
+   const a=v[3]+s*v[axis],y=v[7]+s*v[4+axis],b=v[11]+s*v[8+axis];
+   const slack=.05*(1+Math.abs(a)+Math.abs(y)+Math.abs(b));
+   planes[k++]=a;planes[k++]=b;
+   planes[k++]=v[15]+s*v[12+axis]+a*x-y*o[1]+b*z+Math.abs(y)+slack;
+  }
+  // a*x + b*z + c >= 0. Pair every lower X bound with each upper
+  // bound to eliminate X. Each resulting inequality limits the Z span.
+  let low=-extent,high=extent;
+  function limit(b,c){
+   if(b>0)low=Math.max(low,-c/b);
+   else if(b<0)high=Math.min(high,-c/b);
+   else if(c<0)low=Infinity;
+  }
+  for(let i=0;i<planes.length;i+=3){
+   const a=planes[i],b=planes[i+1],c=planes[i+2];
+   limit(b,c+Math.abs(a)*extent);
+   if(a>0)for(let j=0;j<planes.length;j+=3){
+    const other=planes[j];
+    if(other<0)limit(a*planes[j+1]-other*b,a*planes[j+2]-other*c);
+   }
+  }
+  if(low>high){this.waterVisible=0;return;}
+  let first=0,last=n;
+  while(first<n&&grid[first+1]<low)first++;
+  while(last>0&&grid[last-1]>high)last--;
+  this.waterFirst=first*n*6;this.waterVisible=(last-first)*n*6;
  }
  setupBubbles(){const g=this.gl;this.bubbles=[];this.bubbleData=new Float32Array(512*4);this.lastBubbleTime=-1;this.bubbleVAO=g.createVertexArray();g.bindVertexArray(this.bubbleVAO);this.bubbleBuffer=g.createBuffer();g.bindBuffer(g.ARRAY_BUFFER,this.bubbleBuffer);g.bufferData(g.ARRAY_BUFFER,this.bubbleData.byteLength,g.DYNAMIC_DRAW);this.attr(0,4,16,0);g.bindVertexArray(null);}
  renderBubbles(eye,t){if(this.submersible){this.bubbles.length=0;this.bubbleTime=t;return;}const g=this.gl;const dt=Math.max(0,Math.min(.1,t-(this.bubbleTime??t)));this.bubbleTime=t;
@@ -1845,7 +1887,13 @@ class Renderer{
    this.batchUniforms(p,b,state);this.drawBatch(b);}
   g.disable(g.SAMPLE_ALPHA_TO_COVERAGE);
   // A sunless frustum lies kilometres below the wave surface; no water vertex can contribute.
-  if(!this.sunless){this.common(this.waterProgram,eye,this.vp,t);g.bindVertexArray(this.waterVAO);g.drawArrays(g.TRIANGLES,0,this.waterCount);this.submittedTriangles+=this.waterCount/3;this.submittedVertices+=this.waterCount;this.drawCalls++;}
+  if(!this.sunless){
+   this.waterRows(eye);
+   if(this.waterVisible){
+    this.common(this.waterProgram,eye,this.vp,t);g.bindVertexArray(this.waterVAO);g.drawArrays(g.TRIANGLES,this.waterFirst,this.waterVisible);
+    this.submittedTriangles+=this.waterVisible/3;this.submittedVertices+=this.waterVisible;this.drawCalls++;
+   }
+  }
   g.disable(g.DEPTH_TEST);
   if(this.msaaFBO){
    g.bindFramebuffer(g.READ_FRAMEBUFFER,this.msaaFBO);g.bindFramebuffer(g.DRAW_FRAMEBUFFER,this.sceneFBO);
