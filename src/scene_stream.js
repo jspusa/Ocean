@@ -85,9 +85,10 @@ class SceneStream{
   // All projected eyes lie on the current-to-destination segment. The
   // rounded light centre can move up to 8 m per axis plus a 12 m offset.
   // Enclose both paths, with another metre for roundoff, in this live scan.
-  const route=destination?[]:null;
-  const lo=route&&eye.map((v,k)=>Math.min(v,destination[k])-21);
-  const hi=route&&eye.map((v,k)=>Math.max(v,destination[k])+21);
+  const route=destination?[]:null,end=destination||eye;
+  const x0=Math.min(eye[0],end[0])-21,x1=Math.max(eye[0],end[0])+21;
+  const y0=Math.min(eye[1],end[1])-21,y1=Math.max(eye[1],end[1])+21;
+  const z0=Math.min(eye[2],end[2])-21,z1=Math.max(eye[2],end[2])+21;
   for(const m of this.meshes){let matches=m.pinned?7:0,possible=false;
    if(!m.pinned)for(const b of m.batches){
     if(!b.visible)continue;const reach=(b.maxDistance||220)*scale+.6,required2=reach*reach,preload2=(reach+48)**2,keep2=(reach+128)**2,shadow=streamStaticCaster(b);
@@ -96,8 +97,8 @@ class SceneStream{
      if(shadow){x=p[0]-cx;y=p[1]-cy;z=p[2]-cz;distance=Math.min(distance,x*x+y*y+z*z);}
      if(distance<=required2)matches|=1;if(distance<=preload2)matches|=2;if(distance<=keep2)matches|=4;
      if(matches===7)break;
-     if(route&&!possible&&!(matches&2)&&p[0]>=lo[0]-radius&&p[0]<=hi[0]+radius&&p[2]>=lo[2]-radius&&p[2]<=hi[2]+radius&&
-        (b.material===1||(p[1]>=lo[1]-radius&&p[1]<=hi[1]+radius)))possible=true;
+     if(route&&!possible&&!(matches&2)&&p[0]>=x0-radius&&p[0]<=x1+radius&&p[2]>=z0-radius&&p[2]<=z1+radius&&
+        (b.material===1||(p[1]>=y0-radius&&p[1]<=y1+radius)))possible=true;
     }
     if(matches===7)break;
    }

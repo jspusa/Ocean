@@ -31,19 +31,21 @@ async function compare({baseline,view,index}){
  const oldRender=eval('({'+baseline+'}).render'),aim=[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch)].map((v,i)=>p[i]+v);
  t=time;updateLife(t);r.photoFov=zoom;
  await s.ready(p);
- // Complete the static map before the pair. No asynchronous work can
- // install or mutate a batch between the two synchronous readbacks.
- check(r.render(p,aim,t)!==false,'warm-up');
+ // Settle the regional arrivals before comparing the two render methods.
+ // A cold return can retire old casters while a slow readback is in flight.
+ check(s.update(p),'region preparation');
+ await Promise.all([...s.jobs.values()].map(job=>job.promise));
  const water=r.waterVAO,draw=g.drawArrays,arr=[];
  const capture=fn=>{
   const count=arr.length;
+  r.forceShadow=true;
   check(fn.call(r,p,aim,t)!==false,'blocked view');
   const bytes=new Uint8Array(g.drawingBufferWidth*g.drawingBufferHeight*4);
   g.readPixels(0,0,g.drawingBufferWidth,g.drawingBufferHeight,g.RGBA,g.UNSIGNED_BYTE,bytes);
   check(g.getError()===0&&!g.isContextLost(),'WebGL failure');
   const draws=arr.slice(count);
   check(draws.length<=1,'multiple water draws');
-  return {bytes,vertices:r.submittedVertices,triangles:r.submittedTriangles,draws:r.drawCalls,water:draws[0]||[0,0]};
+  return {bytes,vertices:r.submittedVertices,triangles:r.submittedTriangles,draws:r.drawCalls,shadows:r.shadowDraws,water:draws[0]||[0,0]};
  };
  let before,after,negative;
  try{
@@ -64,7 +66,8 @@ async function compare({baseline,view,index}){
  const [first,n]=after.water,total=before.water[1],saved=total-n;
  check(before.water[0]===0&&total===(r.sunless?0:r.waterCount),'baseline range');
  check(saved>=0&&first>=0&&first+n<=total&&before.vertices-after.vertices===saved&&before.triangles-after.triangles===saved/3,'work mismatch');
- check(before.draws-after.draws===(total&&!n?1:0),'unexpected draw count');
+ check(before.shadows===after.shadows,'unequal shadow passes');
+ check(before.draws-after.draws===(total&&!n?1:0),'unexpected draw count '+before.draws+' -> '+after.draws);
  check(before.bytes.every((b,i)=>b===after.bytes[i]),'RGBA mismatch');
  check(!negative||negative.bytes.some((b,i)=>b!==before.bytes[i]),'water negative control');
  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',after.bytes)),v=>v.toString(16).padStart(2,'0')).join('');
