@@ -27,6 +27,15 @@ function fixture({mobile=false,quality=2,assets={},failUpload=false}={}){
 }
 let passed=0,failed=0;async function check(name,fn){try{await fn();passed++;console.log('PASS '+name);}catch(error){failed++;console.error('FAIL '+name+'\n'+error.stack);}}
 (async()=>{
+ await check('a renderer reads its anisotropy limit once and keeps atlas filtering',async()=>{
+  for(const maximum of [2,16]){
+   const f=fixture();let reads=0;
+   f.g.getParameter=key=>{assert.equal(key,f.renderer.aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT);reads++;return maximum;};
+   const op=f.begin();f.succeedInitial();await op.promise;
+   assert.equal(reads,1);assert.equal(f.renderer.maxAnisotropy,maximum);
+   assert.deepEqual(f.calls.filter(row=>row[0]==='anisotropy').map(row=>row.at(-1)),names.map((_,i)=>i===5?1:Math.min(8,maximum)));
+  }
+ });
  await check('a transient HTTP image failure retries twice and preserves version/query/hash and original texture quality',async()=>{
   const f=fixture(),op=f.begin(),initial=f.images[5],stale=initial.onload;assert.equal(f.images.length,9);assert.equal(f.requests[5].url,f.ASSETS.turtle_atlas_v50);
   f.emit(initial,'onerror');await flush();assert.equal(op.status.state,'pending');assert.equal(f.retries,1,'transient image errors must schedule exactly one retry');const before=f.calls.length;stale();assert.equal(f.calls.length,before,'stale failed-attempt load must not touch GL');

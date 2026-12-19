@@ -1,5 +1,5 @@
 {
-  "version": "0.18.57",
+  "version": "0.18.58",
   "scope": "served game and build sources",
   "files": [
     {
@@ -19,13 +19,13 @@
     },
     {
       "path": "README.md",
-      "bytes": 53352,
-      "sha256": "f4474140331aad7c98e9a48825c9f6ec98e75a9c0f6b64fd542afac7b161f65f"
+      "bytes": 53688,
+      "sha256": "bec0032a7c8abc10ae084fd0c6495fc9d6dbc466798513b255c9e66e2ec321eb"
     },
     {
       "path": "VERSION",
       "bytes": 8,
-      "sha256": "f12e9c11ab88379d83f78d6b36ed8725a7778a206146a5ce2f947e915bfd5f6e"
+      "sha256": "a5b4ab1d7cf030d072bc26d194b072daf842d3067c8785232132d9088e6a1a52"
     },
     {
       "path": "assets/barramundi/CC0-1.0.txt",
@@ -300,7 +300,7 @@
     {
       "path": "assets/reef-growth.json",
       "bytes": 837649,
-      "sha256": "40429d17c6b110cf32b26e4e140cd4bd1fb3664313d4ed79e81f1a57992874e5"
+      "sha256": "498e025f7c06d37a5fed826fa695cc248810a13773945760b290581a3daf8380"
     },
     {
       "path": "assets/reef.mesh.gz",
@@ -1315,7 +1315,7 @@
     {
       "path": "index.html",
       "bytes": 16833,
-      "sha256": "ae65f88c8a6c46e07cd6a0257e0ee5597c48e3b4c42513370a10e218e2c6f9bd"
+      "sha256": "53fbde4442202f3c4f7fc350ab47a2bbff5f1359dbca7d2984183fe21719814d"
     },
     {
       "path": "music/blue_silence.mp3",
@@ -1384,8 +1384,8 @@
     },
     {
       "path": "src/barramundi.js",
-      "bytes": 14869,
-      "sha256": "621654086fd81004a76c27c99af72dd9c4baa8d6ceb0af20d223d5aedba15b97"
+      "bytes": 15375,
+      "sha256": "e3ff42f16471cb77d52f72afc67ce170a7caf3f096cf0a81f11bb7adc52baf70"
     },
     {
       "path": "src/barreleye.js",
@@ -1415,7 +1415,7 @@
     {
       "path": "src/config.js",
       "bytes": 841495,
-      "sha256": "50c1045f487d90e63688503dd4d03239ec07e16a4ad6ad91fa97551fbc6e4e34"
+      "sha256": "c8cd14643ba3bbccaf209c76dbbcb205a7e256e1769b92b424c07c5533f9437d"
     },
     {
       "path": "src/deepsea.js",
@@ -1439,8 +1439,8 @@
     },
     {
       "path": "src/engine.js",
-      "bytes": 150541,
-      "sha256": "a6cbe3d2eb35c130234b57f83defadf358e23ce1ea328f8103a8fea29df06933"
+      "bytes": 150923,
+      "sha256": "d07c5c98b65162f25415f20b81570af82ba4c7a0114bf35f925c0e63ddb9362c"
     },
     {
       "path": "src/expedition.js",
@@ -1610,7 +1610,7 @@
     {
       "path": "src/shell.html",
       "bytes": 12446,
-      "sha256": "8c81b822ec04ba7049471b2922b9e03f42cf731e690af463994fc1ea2f2f81d3"
+      "sha256": "1333343552faef8c5e6bfbbe9f202b1370163cbfd79c601df29ba434508535dd"
     },
     {
       "path": "src/ship.js",
