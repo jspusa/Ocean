@@ -92,8 +92,8 @@ const oceanBarramundi=(()=>{
    gl.bindTexture(gl.TEXTURE_2D,texture);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);
    gl.texImage2D(gl.TEXTURE_2D,0,baseColor?gl.SRGB8_ALPHA8:gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,bitmap);gl.generateMipmap(gl.TEXTURE_2D);
    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);
-   if(renderer.aniso)gl.texParameterf(gl.TEXTURE_2D,renderer.aniso.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(4,gl.getParameter(renderer.aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
-   if(gl.getError()!==gl.NO_ERROR)throw failure('texture-upload');return texture;
+   if(renderer.aniso)gl.texParameterf(gl.TEXTURE_2D,renderer.aniso.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(4,renderer.maxAnisotropy??=gl.getParameter(renderer.aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+   return texture;
   }catch(error){gl.deleteTexture(texture);throw error;}
   finally{gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,flip);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,premultiply);gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,conversion);gl.activeTexture(active);gl.bindTexture(gl.TEXTURE_2D,binding);}
  }
@@ -110,7 +110,7 @@ const oceanBarramundi=(()=>{
   // Select once per owner. Adaptive quality must not cause texture downloads in
   // the swimming loop; missing device-memory information takes the small set.
   if(state.profile===null)state.profile=!renderer.mobile&&renderer.quality===2&&(globalThis.navigator?.deviceMemory||0)>=8?1024:512;
-  const profile=state.profile,material={textures:[],ready:false,normalStrength:1,motionAmplitude:motion.amplitudeDefault};let timedOut=false;
+  const profile=state.profile,material={textures:[],ready:false,normalStrength:1,motionAmplitude:motion.amplitudeDefault};let timedOut=false,uncheckedUpload=false;
   const timeout=setTimeout(()=>{timedOut=true;controller.abort();},TIMEOUT_MS),current=()=>{if(controller.signal.aborted||state.generation!==generation)throw failure('aborted');};
   state.promise=Promise.resolve().then(async()=>{
    try{
@@ -120,21 +120,29 @@ const oceanBarramundi=(()=>{
     const geometry=decodeGeometry(buffer);
     // Fetch and verify the three compressed maps together. Each decode waits
     // for the preceding upload so bitmap memory and texture order stay bounded.
+    const errorsBefore=renderer.glErrorCount||0;
     let upload=Promise.resolve();
     for(const [index,map] of maps[profile].entries()){
      const transfer=fetchExact(urls[map.key],map.bytes,map.sha,controller.signal);
      upload=Promise.all([upload,transfer]).then(async([,bytes])=>{
       current();
       const bitmap=await abortable(createImageBitmap(new Blob([bytes],{type:'image/png'}),{imageOrientation:'none',premultiplyAlpha:'none',colorSpaceConversion:'none'}),controller.signal,late=>late.close());
-      try{current();if(bitmap.width!==profile||bitmap.height!==profile)throw failure('texture-dimensions');material.textures.push(uploadTexture(renderer,bitmap,index===0));}finally{bitmap.close();}
+      try{current();if(bitmap.width!==profile||bitmap.height!==profile)throw failure('texture-dimensions');uncheckedUpload=true;material.textures.push(uploadTexture(renderer,bitmap,index===0));}finally{bitmap.close();}
      });
     }
-    await upload;current();material.ready=true;
+    await upload;current();
+    // getError can wait on every queued draw. Check the complete set once,
+    // including any errors a concurrent renderer allocation already consumed.
+    uncheckedUpload=false;
+    if(readRendererError(renderer)!==renderer.gl.NO_ERROR||(renderer.glErrorCount||0)!==errorsBefore)throw failure('texture-upload');
+    material.ready=true;
     const batch=renderer.batch({indexed:geometry.indexed,material:18,species:SPECIES.indexOf(species),shadow:true,importedMaterial:material},[actor],13,true);
     batch.maxDistance=60;batch.sceneRole='barramundi';batch.importedMaterial=material;
     state.batch=batch;state.material=material;state.state='ready';actor.assetReady=true;renderer.dirty=true;renderer.forceShadow=true;return true;
    }catch(error){
     controller.abort(); // A failed map may have siblings still in flight.
+    // A later network or decode failure can leave a partial upload unchecked.
+    if(uncheckedUpload)readRendererError(renderer);
     releaseMaterial(renderer,material);
     if(state.generation===generation){state.state='error';state.errorCode=timedOut?'timeout':error.code||'asset-failed';actor.assetReady=false;}
     return false;

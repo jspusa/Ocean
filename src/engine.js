@@ -1309,6 +1309,13 @@ out vec4 frag;`);
  return {vertex,fragment};
 }
 
+// A resize can consume a context error between asynchronous texture uploads.
+// Remember errors observed by any renderer check until that transaction ends.
+function readRendererError(renderer){
+ const g=renderer.gl,error=g.getError();
+ if(error!==g.NO_ERROR)renderer.glErrorCount=(renderer.glErrorCount||0)+1;
+ return error;
+}
 class Renderer{
  constructor(canvas,initialQuality=null){this.canvas=canvas;const g=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:true,preserveDrawingBuffer:false,powerPreference:'high-performance'});if(!g)throw new Error('請以支援 WebGL 2 的一般瀏覽器開啟。');this.gl=g;this.maxTextureSize=g.getParameter(g.MAX_TEXTURE_SIZE);this.mobile=matchMedia('(pointer:coarse)').matches;this.batches=[];this.fog=[.0008,.005,.028];this.lightDir=V.norm([-.36,1.,.30]);this.lightColor=[1.05,1.02,.93];this.clarity=1.;this.lamp=false;this.dynamicScale=1;this.lighting="day";this.fogDensity=.034;this.sun=1.02;this.quality=initialQuality??(this.mobile?1:2);this.exposure=1.11;this.drawCalls=0;this.frame=0;
   this.program=this.makeProgram(VS,FS);this.setupSurfacePrograms();this.shellProgram=this.makeProgram(SHELL_VS,SHELL_FS);this.shellImageProgram=this.makeProgram(VS,SHELL_IMAGE_FS);this.shellFilterProgram=this.makeProgram(POST_VS,SHELL_FILTER_FS);this.shadowProgram=this.makeProgram(VS,SHADOW_FS);this.waterProgram=this.makeProgram(WATER_VS,WATER_FS);this.pointProgram=this.makeProgram(POINT_VS,POINT_FS);this.rayProgram=this.makeProgram(RAY_VS,RAY_FS);this.postProgram=this.makeProgram(POST_VS,POST_FS);this.volumeProgram=this.makeProgram(POST_VS,VOLUME_FS);this.volumeFilterProgram=this.makeProgram(POST_VS,VOLUME_FILTER_FS);this.bubbleProgram=this.makeProgram(BUBBLE_VS,BUBBLE_FS);this.aaProgram=this.makeProgram(POST_VS,AA_FS);this.skyProgram=this.makeProgram(POST_VS,SKY_FS);this.msaaSamples=0;
@@ -1390,7 +1397,7 @@ class Renderer{
        g.texImage2D(g.TEXTURE_2D,0,g.RGBA8,g.RGBA,g.UNSIGNED_BYTE,source);g.generateMipmap(g.TEXTURE_2D);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR_MIPMAP_LINEAR);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.LINEAR);const atlas=name==='turtle_atlas_v50',wrap=atlas?g.CLAMP_TO_EDGE:g.REPEAT;g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,wrap);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,wrap);
        // Six inset charts share this texture; cap mip support before it can cross a chart.
        if(atlas)g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAX_LEVEL,3);
-       if(this.aniso)g.texParameterf(g.TEXTURE_2D,this.aniso.TEXTURE_MAX_ANISOTROPY_EXT,atlas?1:Math.min(8,g.getParameter(this.aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));settled=true;detach(img);resolve();
+       if(this.aniso)g.texParameterf(g.TEXTURE_2D,this.aniso.TEXTURE_MAX_ANISOTROPY_EXT,atlas?1:Math.min(8,this.maxAnisotropy??=g.getParameter(this.aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));settled=true;detach(img);resolve();
       }catch(error){detach(img,true);fail(error);}
      };
      img.onerror=()=>{
@@ -1454,7 +1461,7 @@ class Renderer{
     g.bindVertexArray(null);g.bindBuffer(g.ARRAY_BUFFER,shared.vb);g.bufferData(g.ARRAY_BUFFER,mesh.vertices,g.STATIC_DRAW);
     g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,shared.eb);g.bufferData(g.ELEMENT_ARRAY_BUFFER,indices,g.STATIC_DRAW);
     g.bindBuffer(g.ARRAY_BUFFER,shared.tb);g.bufferData(g.ARRAY_BUFFER,mesh.tangents,g.STATIC_DRAW);
-    if(g.getError()!==g.NO_ERROR)throw Error('Imported fish geometry upload failed');
+    if(readRendererError(this)!==g.NO_ERROR)throw Error('Imported fish geometry upload failed');
     this.importedMeshBuffers.set(mesh,shared);
    }catch(error){for(const key of ['vb','eb','tb'])if(shared[key])g.deleteBuffer(shared[key]);shared.released=true;throw error;}
   }
@@ -1471,7 +1478,7 @@ class Renderer{
    const data=new Float32Array(Math.max(1,capacity)*24);g.bindBuffer(g.ARRAY_BUFFER,ib);g.bufferData(g.ARRAY_BUFFER,data.byteLength,g.DYNAMIC_DRAW);
    for(const [loc,size,offset]of [[3,3,0],[4,4,12],[5,3,28],[6,2,40],[9,4,48],[10,4,64],[11,4,80]])this.attr(loc,size,96,offset,1);
    const b={...options,vao,ib,vb:shared.vb,eb:shared.eb,tb:shared.tb,count:shared.count,vertexCount:shared.vertexCount,indexType:shared.indexType,radius:shared.radius,instances,data,kind:13,material:18,importedGeometry:shared,importedMaterial:material,visible:true,drawCount:0,_lastVisible:null};
-   this.updateBatch(b);if(g.getError()!==g.NO_ERROR)throw Error('Imported fish instance upload failed');shared.refs++;this.batches.push(b);return b;
+   this.updateBatch(b);if(readRendererError(this)!==g.NO_ERROR)throw Error('Imported fish instance upload failed');shared.refs++;this.batches.push(b);return b;
   }catch(error){if(vao)g.deleteVertexArray(vao);if(ib)g.deleteBuffer(ib);throw error;}
   finally{g.bindVertexArray(null);}
  }
@@ -1798,7 +1805,7 @@ class Renderer{
     g.bindFramebuffer(g.FRAMEBUFFER,f);
     g.bindRenderbuffer(g.RENDERBUFFER,c);g.renderbufferStorageMultisample(g.RENDERBUFFER,samples,format,w,h);g.framebufferRenderbuffer(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.RENDERBUFFER,c);
     g.bindRenderbuffer(g.RENDERBUFFER,d);g.renderbufferStorageMultisample(g.RENDERBUFFER,samples,g.DEPTH_COMPONENT24,w,h);g.framebufferRenderbuffer(g.FRAMEBUFFER,g.DEPTH_ATTACHMENT,g.RENDERBUFFER,d);
-    const status=g.checkFramebufferStatus(g.FRAMEBUFFER),error=g.getError();complete=status===g.FRAMEBUFFER_COMPLETE&&error===g.NO_ERROR;
+    const status=g.checkFramebufferStatus(g.FRAMEBUFFER),error=readRendererError(this);complete=status===g.FRAMEBUFFER_COMPLETE&&error===g.NO_ERROR;
     if(complete){targets.msaaFBO=f;targets.msaaColor=c;targets.msaaDepth=d;targets.msaaSamples=samples;break;}
    }catch(_){/* Optional antialiasing may fall back to the complete single-sample target. */}
    finally{if(!complete){if(f)g.deleteFramebuffer(f);if(c)g.deleteRenderbuffer(c);if(d)g.deleteRenderbuffer(d);}}

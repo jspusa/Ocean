@@ -61,6 +61,9 @@ function normalizeAbyssFragment(actual){
 }
 function normalizeFragment(actual,reference){return normalizeTurtleFragment(normalizeAbyssFragment(actual),reference);}
 function normalizeEntryTextures(text){
+ // v58 caches this immutable device limit. The texture-loading test checks
+ // the single query and every applied filter value at two different limits.
+ text=replaceOnce(text,'this.maxAnisotropy??=g.getParameter(this.aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)','g.getParameter(this.aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)');
  if(text.includes("'turtle_atlas_v50'")){
   text=replaceOnce(text,"const atlas=name==='turtle_atlas_v50',wrap=atlas?g.CLAMP_TO_EDGE:g.REPEAT;g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,wrap);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,wrap);","const wrap=name==='turtle_skin_v45'?g.MIRRORED_REPEAT:g.REPEAT;g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,wrap);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,wrap);");
   text=replaceOnce(text,'       // Six inset charts share this texture; cap mip support before it can cross a chart.\n       if(atlas)g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAX_LEVEL,3);\n','');
@@ -97,7 +100,7 @@ check('all shader bytes and texture transactions remain exact outside pinned v45
  // after projecting only the explicit v54 12th, fragment-only 9:0 addition.
  assert.equal(normalizeCetaceanSetup(Renderer.prototype.setupSurfacePrograms.toString()),v49Setup);
  const currentImport=vm.runInContext('importedFishShaderSources()',cx),publishedImport=vm.runInContext('importedFishShaderSources()',previous);assert.equal(normalizeAbyssVertex(currentImport.vertex,publishedImport.vertex),publishedImport.vertex);assert.equal(normalizeFragment(currentImport.fragment,publishedImport.fragment),publishedImport.fragment);assert.equal(replaceOnce(vm.runInContext('importedFishShaderSources.toString()',cx),newVariance,oldVariance),vm.runInContext('importedFishShaderSources.toString()',previous));
- return {shaderStrings:names.length,specializedSources:20,entryTexturePromiseUnchanged:true,allowedChanges:['pinned material-5 body','exact v49 scute helper retirement','slot-5 name/wrap/aniso/max-mip literals','pinned kind10 species27/29/30 normal and skin branches','exact fragment-only kind9 material0 setup addition'],legacyProgramSetupExactPublishedV49:true,importedVertexOutsideDeadAbyssRigsExact:true,importedFragmentOutsideDeadTurtleBranchAndRetiredHelperExact:true};
+ return {shaderStrings:names.length,specializedSources:20,entryTexturePromiseUnchanged:true,allowedChanges:['v58 device anisotropy cache','pinned material-5 body','exact v49 scute helper retirement','slot-5 name/wrap/aniso/max-mip literals','pinned kind10 species27/29/30 normal and skin branches','exact fragment-only kind9 material0 setup addition'],legacyProgramSetupExactPublishedV49:true,importedVertexOutsideDeadAbyssRigsExact:true,importedFragmentOutsideDeadTurtleBranchAndRetiredHelperExact:true};
 });
 check('narrow turtle normalization cannot hide fish, lighting, imported motion or loader changes',()=>{
  const fragment=vm.runInContext('FS',cx),reference=vm.runInContext('FS',old);
