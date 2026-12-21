@@ -1,5 +1,5 @@
 {
-  "version": "0.18.58",
+  "version": "0.18.59",
   "scope": "served game and build sources",
   "files": [
     {
@@ -19,13 +19,13 @@
     },
     {
       "path": "README.md",
-      "bytes": 53688,
-      "sha256": "bec0032a7c8abc10ae084fd0c6495fc9d6dbc466798513b255c9e66e2ec321eb"
+      "bytes": 54170,
+      "sha256": "6fc9136628f84c496b378978d77911389cec93732b6736e8afc76db2a4de88d8"
     },
     {
       "path": "VERSION",
       "bytes": 8,
-      "sha256": "a5b4ab1d7cf030d072bc26d194b072daf842d3067c8785232132d9088e6a1a52"
+      "sha256": "0eef3633ceaad9e29e549d8fdf374f7c1bd31d7bb0dd3bf7be0152a22a94c87a"
     },
     {
       "path": "assets/barramundi/CC0-1.0.txt",
@@ -300,7 +300,7 @@
     {
       "path": "assets/reef-growth.json",
       "bytes": 837649,
-      "sha256": "498e025f7c06d37a5fed826fa695cc248810a13773945760b290581a3daf8380"
+      "sha256": "20d78d39d04d219b3b27c742f302eeeaac58de9e23a4f3ba067a534724ac9603"
     },
     {
       "path": "assets/reef.mesh.gz",
@@ -1315,7 +1315,7 @@
     {
       "path": "index.html",
       "bytes": 16833,
-      "sha256": "53fbde4442202f3c4f7fc350ab47a2bbff5f1359dbca7d2984183fe21719814d"
+      "sha256": "a7389c18bce5e2a80ac1a23d6c6e01f9e56e156c8667ce07cda230a1b68102fd"
     },
     {
       "path": "music/blue_silence.mp3",
@@ -1415,7 +1415,7 @@
     {
       "path": "src/config.js",
       "bytes": 841495,
-      "sha256": "c8cd14643ba3bbccaf209c76dbbcb205a7e256e1769b92b424c07c5533f9437d"
+      "sha256": "712080d63d66508ceebc582c7c41a5f6996387cdebe99b1435426b7e7a3b07be"
     },
     {
       "path": "src/deepsea.js",
@@ -1434,13 +1434,13 @@
     },
     {
       "path": "src/encounters.js",
-      "bytes": 14632,
-      "sha256": "88e4b064891a6e6aa953474f0588d76e9c8fb02f66ab156e5636073fe7804c38"
+      "bytes": 15307,
+      "sha256": "85aa91c9f93c5e7d423a5bb2aec11325ded6bff5157bca33b809eae14c062b89"
     },
     {
       "path": "src/engine.js",
-      "bytes": 150923,
-      "sha256": "d07c5c98b65162f25415f20b81570af82ba4c7a0114bf35f925c0e63ddb9362c"
+      "bytes": 152019,
+      "sha256": "c7ef20f042f422ad5f92531a4ab1ca43b164d66672722ea0ec5aa27bff087907"
     },
     {
       "path": "src/expedition.js",
@@ -1489,8 +1489,8 @@
     },
     {
       "path": "src/individuals.js",
-      "bytes": 54404,
-      "sha256": "aa387b3060d114036e45eeb9a42f96cff7e3f456fa5607970eb84196db9e544d"
+      "bytes": 55774,
+      "sha256": "696d5efe3a9ca7c77aa09a29cd4b858196d78d12c49951d18db75b7ee953bb1e"
     },
     {
       "path": "src/microcosm.js",
@@ -1610,7 +1610,7 @@
     {
       "path": "src/shell.html",
       "bytes": 12446,
-      "sha256": "1333343552faef8c5e6bfbbe9f202b1370163cbfd79c601df29ba434508535dd"
+      "sha256": "7bb303cc82fcc5d0f730fa9d094ab78534826b4f4d4f40721f0551407f22ade2"
     },
     {
       "path": "src/ship.js",

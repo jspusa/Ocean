@@ -89,7 +89,13 @@ function contactAnimal(f,time,intent=null){
  if(continuous&&dt===0&&(intent||Math.abs(rx-state.raw[0])+Math.abs(ry-state.raw[1])+Math.abs(rz-state.raw[2])<1e-9)){for(let i=0;i<3;i++)f.p[i]=state.p[i];f.yaw=state.yaw;f.pitch=state.pitch;f.bank=state.bank;return;}
  let desired=[rx,ry,rz],from=null,maxStep=Infinity;
  if(continuous){
-  from=state.p;const origin=intent?from:state.raw,dx=rx-origin[0],dy=ry-origin[1],dz=rz-origin[2],decay=intent?0:1-Math.exp(-dt/2),ax=(state.raw[0]-from[0])*decay,ay=(state.raw[1]-from[1])*decay,az=(state.raw[2]-from[2])*decay,length=Math.hypot(ax,ay,az),limit=Math.max(.025*dt,Math.hypot(dx,dy,dz)*.65),w=length>limit?limit/length:1;
+  from=state.p;const origin=intent?from:state.raw,dx=rx-origin[0],dy=ry-origin[1],dz=rz-origin[2];
+  // Only a displaced animal returning to its natural route needs a correction.
+  // Keep the signed zero deltas and the full speed, floor and rock checks.
+  const onRoute=intent||state.raw[0]===from[0]&&state.raw[1]===from[1]&&state.raw[2]===from[2];
+  const decay=onRoute?0:1-Math.exp(-dt/2),ax=(state.raw[0]-from[0])*decay,ay=(state.raw[1]-from[1])*decay,az=(state.raw[2]-from[2])*decay;
+  let w=1;
+  if(!onRoute){const length=Math.hypot(ax,ay,az),limit=Math.max(.025*dt,Math.hypot(dx,dy,dz)*.65);if(length>limit)w=limit/length;}
   let vx=dx+ax*w,vy=dy+ay*w,vz=dz+az*w;const n=state.normal,inward=n?vx*n[0]+vy*n[1]+vz*n[2]:0;
   if(inward<0){vx-=inward*n[0];vy-=inward*n[1];vz-=inward*n[2];}
   maxStep=(Number.isFinite(intent?.speed)?intent.speed:animalContactSpeed(f))*dt;const travel=Math.hypot(vx,vy,vz);if(travel>maxStep){const q=maxStep/travel;vx*=q;vy*=q;vz*=q;}
@@ -410,35 +416,68 @@ function updateLife(t){
   contactAnimal(f,t);
  }
 }
-const reefSchoolMotion=new WeakMap();
+const reefSchoolMotion=new WeakMap(),schoolZeroOffset=[0,0,0];
 const reefSchoolGroups=new Map();
+// Each encounter school shares a route and the velocity of its rotating frame.
+// The fixed slot phase carries a pulse from the leading edge to the rear.
+function reefSchoolFrame(f,t){
+ const home=f.schoolHome,id=f.schoolGroup,span=f.schoolSpan;
+ let g=reefSchoolGroups.get(id);
+ if(!g||g.epoch!==f.encounterEpoch){
+  g={epoch:f.encounterEpoch,phase:bioValue(bioHash(id+7141+(f.encounterEpoch||0)),17)*TAU};
+  reefSchoolGroups.set(id,g);
+ }
+ if(g.time===t&&g.hx===home[0]&&g.hy===home[1]&&g.hz===home[2]&&g.span===span)return g;
+ g.time=t;g.hx=home[0];g.hy=home[1];g.hz=home[2];g.span=span;
+ const a=t*.044+g.phase,b=a*.79,lift=t*.07+g.phase,pulse=t*.48+g.phase;
+ const sa=Math.sin(a),ca=Math.cos(a),sb=Math.sin(b),cb=Math.cos(b);
+ const vx=8.5*.044*ca,vz=5.5*.044*.79*sb,ax=-8.5*.044*.044*sa,az=5.5*.044*.79*.044*.79*cb;
+ const speed2=Math.max(1e-16,vx*vx+vz*vz);
+ g.speed=Math.sqrt(speed2);g.c=vx/g.speed;g.s=vz/g.speed;g.heading=Math.atan2(vz,vx);
+ g.turn=(vx*az-vz*ax)/speed2;
+ g.x=home[0]+8.5*sa*span;g.z=home[2]-5.5*cb*span;
+ // Split the existing .38 vertical allowance between drift and the .09 pulse.
+ g.y=home[1]+.29*Math.sin(lift)*span;g.rise=.29*.07*Math.cos(lift);
+ g.width=1+.12*Math.sin(t*.27);g.widen=.12*.27*Math.cos(t*.27);
+ g.wave=Math.sin(pulse);g.slope=Math.cos(pulse);
+ return g;
+}
 function updateReefSchool(t){
- // One current-following shoal. Turns travel along its body instead of every fish
- // endlessly orbiting the same point like particles in a decorative vortex.
  for(const f of shoal){
-  const id=f.bioSeed||bioHash(f.slot+1),q=f.schoolOffset||[0,0,0];
+  const id=f.bioSeed||bioHash(f.slot+1),q=f.schoolOffset||schoolZeroOffset;
   // Phase, radial placement and identity are stable during play. Keep them out
   // of the frame math, while allowing authored edits to invalidate this entry.
   let fixed=reefSchoolMotion.get(f);
-  if(!fixed||fixed.id!==id||fixed.phase!==f.phase||fixed.rad!==f.rad){fixed={id,phase:f.phase,rad:f.rad,delay:bioValue(id,17)*1.6,along:Math.cos(f.phase)*f.rad*5.3,spread:Math.sin(f.phase)*f.rad*1.65,vertical:Math.sin(f.phase*1.91)*f.rad*.48};reefSchoolMotion.set(f,fixed);}
-  const tt=t-fixed.delay,a=tt*.044,grouped=f.schoolHome&&Number.isFinite(f.schoolGroup)&&Number.isFinite(f.schoolSpan);let sinA,cx,cz,heading,c,s,vertical,span=1;
-  if(grouped){
-   const home=f.schoolHome,groupID=f.schoolGroup;span=f.schoolSpan;let group=reefSchoolGroups.get(groupID);
-   if(!group||group.time!==t||group.epoch!==f.encounterEpoch||group.home[0]!==home[0]||group.home[1]!==home[1]||group.home[2]!==home[2]||group.span!==span){
-    const phase=bioValue(bioHash(groupID+7141+(f.encounterEpoch||0)),17)*TAU,angle=t*.044+phase,sa=Math.sin(angle),h=Math.atan2(Math.sin(angle*.79)*.191,Math.cos(angle)*.374);
-    group={time:t,epoch:f.encounterEpoch,home:home.slice(),span,sin:sa,x:home[0]+sa*8.5*span,z:home[2]-Math.cos(angle*.79)*5.5*span,y:home[1]+Math.sin(t*.07+phase)*.38*span,heading:h,c:Math.cos(h),s:Math.sin(h)};reefSchoolGroups.set(groupID,group);
-   }
-   sinA=group.sin;cx=group.x;cz=group.z;vertical=group.y;heading=group.heading;c=group.c;s=group.s;
-  }else{
-   sinA=Math.sin(a);cx=1+sinA*8.5;cz=-12-Math.cos(a*.79)*5.5;
-   const dx=Math.cos(a)*.374,dz=Math.sin(a*.79)*.191;heading=Math.atan2(dz,dx);c=Math.cos(heading);s=Math.sin(heading);vertical=-6.7+Math.sin(tt*.07)*.38;
+  if(!fixed||fixed.id!==id||fixed.phase!==f.phase||fixed.rad!==f.rad){
+   const delay=bioValue(id,17)*1.6,along=Math.cos(f.phase)*f.rad*5.3,offset=along*.65-delay*.16;
+   fixed={id,phase:f.phase,rad:f.rad,delay,along,spread:Math.sin(f.phase)*f.rad*1.65,vertical:Math.sin(f.phase*1.91)*f.rad*.48,
+    wave:Math.sin(offset),slope:Math.cos(offset)};
+   reefSchoolMotion.set(f,fixed);
   }
   const along=fixed.along,spread=fixed.spread;
-  const ripplePhase=Math.sin(tt*.72+along*.65+f.phase),breathing=1+.12*Math.sin(tt*.27),ripple=.12*ripplePhase;
-  if(grouped){f.p[0]=cx+(c*along-s*(spread*breathing+ripple)+q[0]*.14)*span;f.p[1]=vertical+(q[1]*.58+fixed.vertical)*span;f.p[2]=cz+(s*along+c*(spread*breathing+ripple)+q[2]*.12)*span;}
-  else{f.p[0]=cx+c*along-s*(spread*breathing+ripple)+q[0]*.14;f.p[1]=-6.7+Math.sin(tt*.07)*.38+q[1]*.58+fixed.vertical;f.p[2]=cz+s*along+c*(spread*breathing+ripple)+q[2]*.12;}
-  f.yaw=-heading+.06*ripplePhase;
-  f.pitch=Math.cos(tt*.07)*.022;f.bank=.025*sinA;f.effort=.53+.15*Math.sin(tt*.72+f.phase);
+  if(f.schoolHome&&Number.isFinite(f.schoolGroup)&&Number.isFinite(f.schoolSpan)){
+   const g=reefSchoolFrame(f,t);
+   const wave=g.wave*fixed.slope+g.slope*fixed.wave,slope=g.slope*fixed.slope-g.wave*fixed.wave;
+   const side=spread*g.width+.12*slope;
+   f.p[0]=g.x+(g.c*along-g.s*side+q[0]*.14)*g.span;
+   f.p[1]=g.y+(q[1]*.58+fixed.vertical+.09*wave)*g.span;
+   f.p[2]=g.z+(g.s*along+g.c*side+q[2]*.12)*g.span;
+   // Differentiate the moving slot in school coordinates. Fish on the outside
+   // of a bend travel farther, while the inner flank can ease its tail beat.
+   const forward=g.speed-g.turn*side,lateral=g.turn*along+spread*g.widen-.12*.48*wave,rise=g.rise+.09*.48*slope;
+   const speed=Math.sqrt(forward*forward+lateral*lateral);
+   f.yaw=-g.heading-clamp(lateral/Math.max(.14,forward),-.35,.35);
+   f.pitch=clamp(Math.atan2(rise,speed),-.24,.24);
+   f.bank=clamp(g.turn*.65,-.17,.17);
+   f.effort=clamp(.24+speed*g.span*3.8,.24,.94);
+  }else{
+   const tt=t-fixed.delay,a=tt*.044,sinA=Math.sin(a),cx=1+sinA*8.5,cz=-12-Math.cos(a*.79)*5.5;
+   const dx=Math.cos(a)*.374,dz=Math.sin(a*.79)*.191,heading=Math.atan2(dz,dx),c=Math.cos(heading),s=Math.sin(heading);
+   const ripplePhase=Math.sin(tt*.72+along*.65+f.phase),breathing=1+.12*Math.sin(tt*.27),ripple=.12*ripplePhase;
+   f.p[0]=cx+c*along-s*(spread*breathing+ripple)+q[0]*.14;f.p[1]=-6.7+Math.sin(tt*.07)*.38+q[1]*.58+fixed.vertical;f.p[2]=cz+s*along+c*(spread*breathing+ripple)+q[2]*.12;
+   f.yaw=-heading+.06*ripplePhase;
+   f.pitch=Math.cos(tt*.07)*.022;f.bank=.025*sinA;f.effort=.53+.15*Math.sin(tt*.72+f.phase);
+  }
   contactAnimal(f,t);
  }
 }

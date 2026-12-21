@@ -335,9 +335,10 @@ float caustic(vec2 p,float time){
 `;
 // One optical model is shared by direct illumination, the water ceiling and the view ray.
 // Coefficients describe a clear tropical sea; they are artistic parameters, not a site survey.
+const SOLAR_ABSORPTION='vec3(.044,.018,.009)';
 const WATER_OPTICS_GLSL=`
 vec3 waterExtinction(float clarity){return vec3(.060,.028,.018)*clarity;}
-vec3 sunThroughWater(float depth,float sunHeight){return exp(-vec3(.044,.018,.009)*depth/max(.40,sunHeight));}
+vec3 sunThroughWater(float depth,float sunHeight){return exp(-${SOLAR_ABSORPTION}*depth/max(.40,sunHeight));}
 vec3 waterRadiance(vec3 direction,float depth,float sun){
  float up=clamp(direction.y*.65+.48,0.,1.);
  vec3 deep=vec3(.0018,.014,.034),shallows=vec3(.006,.086,.125);
@@ -1075,13 +1076,26 @@ vec3 spriteDisplay(vec3 pigment){vec3 x=max(vec3(0.),pigment*vRadiance*uExposure
 const POINT_VS=`#version 300 es
 precision highp float;layout(location=0) in vec4 aP;uniform mat4 uVP;uniform float uTime;uniform float uScale;uniform vec3 uRenderOrigin;out float vAlpha;out float vType;
 ${WATER_SPRITE_VERTEX_GLSL}
+${WATER_PHASE_GLSL}
 void main(){vec3 cell=vec3(48.,32.,48.);vec3 p=aP.xyz;
  p+=vec3(sin(uTime*.08+aP.w*17.)*.8,-uTime*(.027+aP.w*.041),cos(uTime*.10+aP.w*11.)*.5);
  p=mod(p-uCamera+cell*.5,cell)-cell*.5+uCamera;
+ // Shallow particles follow the longest swell. The water moves in orbits
+ // of radius A exp(k y), with a smooth handoff to sinking marine snow.
+ if(p.y> -32.&&p.y<.2){
+  const vec2 direction=vec2(cos(.37),sin(.37));
+  float k=oceanWaveNumber(0.),phase=oceanPhase(p.xz,uTime,0.,direction);
+  float radius=(.023/k)*exp(k*p.y)*(1.-smoothstep(18.,32.,-p.y));
+  p+=vec3(direction.x*cos(phase),sin(phase),direction.y*cos(phase))*radius;
+ }
  float d=distance(p,uCamera);gl_Position=uVP*vec4(p-uRenderOrigin,1.);
- gl_PointSize=spriteSize(clamp((.32+aP.w*.9)*uScale/max(gl_Position.w,1.),.7,3.4),spriteLight(p));
  vAlpha=.19*(1.-smoothstep(9.,23.,d))*smoothstep(.6,3.,d)*(1.-smoothstep(-.65,-.05,p.y));
- vType=aP.w;}`;
+ vType=aP.w;
+ // Avoid light transport and focus calculations for invisible points.
+ if(vAlpha<=0.||gl_Position.w<=0.){
+  gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;vRadiance=vec3(0.);vSpriteCoverage=0.;vSpriteBlur=0.;return;
+ }
+ gl_PointSize=spriteSize(clamp((.32+aP.w*.9)*uScale/max(gl_Position.w,1.),.7,3.4),spriteLight(p));}`;
 const POINT_FS=`#version 300 es
 precision highp float;in float vAlpha;in float vType;out vec4 frag;
 ${WATER_SPRITE_FRAGMENT_GLSL}
@@ -1135,6 +1149,9 @@ void main(){float d=texture(uDepth,uv).r;vec3 p=at(uv,min(d,.99999));vec3 delta=
  // Project the two longest surface waves along sunlight into the water.
  // Their smooth ridges remain world-anchored as the camera swims. Hoisting
  // the affine phase avoids repeating world projection in every march step.
+ float sunPath=1./max(.40,uLightDir.y);
+ vec3 solarExtinction=${SOLAR_ABSORPTION}*sunPath;
+ float opticalScale=uClarity*sunPath;
  vec2 sunSlope=uLightDir.xz/max(.2,uLightDir.y);
  vec2 surfaceStart=uEye.xz+uRenderOrigin.xz-(uEye.y+uRenderOrigin.y)*sunSlope;
  vec2 surfaceRate=rd.xz-rd.y*sunSlope;
@@ -1143,16 +1160,23 @@ void main(){float d=texture(uDepth,uv).r;vec3 p=at(uv,min(d,.99999));vec3 delta=
  vec2 phaseStart=vec2(oceanPhase(surfaceStart,uTime,0.,direction0),oceanPhase(surfaceStart,uTime,1.,direction1));
  vec2 phaseRate=vec2(dot(surfaceRate,direction0)*oceanWaveNumber(0.),dot(surfaceRate,direction1)*oceanWaveNumber(1.));
  for(int i=0;i<12;i++){if(i>=steps)break;float stratum=.30+fract(float(i)*.618033989)*.40;float s=(float(i)+stratum)*stepLength;vec3 q=uEye+rd*s;float dep=max(0.,-q.y-uRenderOrigin.y);
-  vec2 wavePhase=phaseStart+phaseRate*s;
-  float ridge=.5+.3*sin(wavePhase.x)+.2*sin(wavePhase.y);
-  float focused=.55*ridge*ridge;
-  // Fine atlas caustics belong on receivers. Sampling them sparsely through
-  // the water aliases into floating light patches and costs two fetches/step.
-  float beam=.08+focused*.595;
-  vec3 solar=sunThroughWater(dep,uLightDir.y);
-  scatter+=uLightColor*solar*visibility(q)*beam*exp(-extinction*s)*stepLength*.011*phase*uSun;
-  float torchScatter=torchCone/(1.+s*s*${TorchLightRules.falloff})*smoothstep(.3,1.5,s);
-  scatter+=vec3(.42,.66,.73)*torchScatter*exp(-extinction*s*2.)*stepLength*.003;
+  // Multiple scattering softens the moving bands along longer light paths.
+  // Mean ridge² over the two phases is .5² + (.3² + .2²)/2 = .315.
+  float opticalDepth=dep*opticalScale,focus=.315;
+  if(opticalDepth<72.){
+   vec2 wavePhase=phaseStart+phaseRate*s;
+   float ridge=.5+.3*sin(wavePhase.x)+.2*sin(wavePhase.y);
+   float contrast=1.32*(1.-smoothstep(6.,72.,opticalDepth));
+   focus+=contrast*(ridge*ridge-.315);
+  }
+  float beam=.08+.55*.595*focus;
+  // Sum the solar and viewing optical depths before evaluating transmission.
+  vec3 transmission=exp(-solarExtinction*dep-extinction*s);
+  scatter+=uLightColor*visibility(q)*beam*transmission*stepLength*.011*phase*uSun;
+  if(torchCone>0.){
+   float torchScatter=torchCone/(1.+s*s*${TorchLightRules.falloff})*smoothstep(.3,1.5,s);
+   scatter+=vec3(.42,.66,.73)*torchScatter*exp(-extinction*s*2.)*stepLength*.003;
+  }
  }
  frag=vec4(scatter,1.-ao);
 }`;

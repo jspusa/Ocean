@@ -11,6 +11,9 @@ const legacy=process.argv.includes('--legacy'),quick=process.argv.includes('--qu
 const source=fs.readFileSync(path.join(root,'src/engine.js'),'utf8'),oldSource=cp.execFileSync('git',['show','bc68a54:src/engine.js'],{cwd:root,encoding:'utf8'});
 function shader(text){const context=vm.createContext({console,performance});vm.runInContext(text,context);return vm.runInContext('VOLUME_FS',context);}
 const current=shader(source),released=shader(oldSource),hash=x=>crypto.createHash('sha256').update(x).digest('hex');
+const fixedSteps=require('./volume-reference.cjs');
+const sourceFS=legacy?released:current;
+const references=perf?null:[128,256].map(n=>fixedSteps(sourceFS,n,{legacy}));
 const report={url,legacy,quick,perf,touch,sourceSHA256:hash(source),currentShaderSHA256:hash(current),legacyShaderSHA256:hash(released),rows:[],errors:[]};
 const output=path.join(root,'qa/parity',`volume-${perf?'gpu-performance':'stability'}-${legacy?'legacy':'current'}-${touch?'touch':'desktop'}.json`);
 (async()=>{
@@ -21,18 +24,12 @@ const output=path.join(root,'qa/parity',`volume-${perf?'gpu-performance':'stabil
   await page.goto(url+(url.includes('?')?'&':'?')+'still');await page.waitForFunction(()=>window.__ocean?.ready,null,{timeout:120000});
   await page.evaluate(async()=>{settings.adaptive=false;settings.third=false;settings.lamp=false;renderer.renderBubbles=()=>{};await __prepareView([0,-8,7],[0,-8,-10],12.98);});
   await page.waitForFunction(()=>!renderer.sceneStream||renderer.sceneStream.jobs.size===0,null,{timeout:120000});
-  Object.assign(report,await page.evaluate(async({current,released,legacy,quick,perf,touch})=>{
+  Object.assign(report,await page.evaluate(async({current,released,legacy,quick,perf,touch,references})=>{
    if(VOLUME_FS!==current)throw Error('Served VOLUME_FS differs from local source; refresh/build before testing');
    const g=renderer.gl,debug=g.getExtension('WEBGL_debug_renderer_info'),hardware=debug?g.getParameter(debug.UNMASKED_RENDERER_WEBGL):'',original=renderer.volumeProgram;
    if(!hardware||/swiftshader|llvmpipe|software/i.test(hardware))throw Error('This regression requires native GPU; refusing a software fallback');
    const raf=()=>new Promise(resolve=>requestAnimationFrame(resolve)),owned=[],rows=[];
    const compile=fs=>{const p=renderer.makeProgram(POST_VS,fs);owned.push(p);return p;};
-   const fixedSteps=(fs,n)=>{
-    const a=fs.replace(/int steps\s*=\s*uQuality==2\?12:uQuality==1\?8:4;/,`int steps=${n};`);
-    if(a===fs)throw Error('Production step declaration changed; update the reference adapter explicitly');
-    const b=a.replace(/for\(int i=0;i<12;i\+\+\)/,`for(int i=0;i<${n};i++)`);
-    if(a===b)throw Error('Production march loop changed; reference adapter cannot silently proceed');return b;
-   };
    const render=program=>{renderer.volumeProgram=program;if(renderer.render(eye,target,t)===false)throw Error('Streaming wait during a measured frame');};
    const pixels=program=>{render(program);g.bindFramebuffer(g.FRAMEBUFFER,null);const p=new Uint8Array(renderer.canvas.width*renderer.canvas.height*4);g.readPixels(0,0,renderer.canvas.width,renderer.canvas.height,g.RGBA,g.UNSIGNED_BYTE,p);return p;};
    const meta=()=>({quality:renderer.quality,scale:renderer.dynamicScale,resolution:[renderer.canvas.width,renderer.canvas.height],volumeResolution:[renderer.volumeW,renderer.volumeH],msaa:renderer.msaaSamples,draws:renderer.drawCalls,triangles:renderer.submittedTriangles,gl:g.getError()});
@@ -56,7 +53,7 @@ const output=path.join(root,'qa/parity',`volume-${perf?'gpu-performance':'stabil
      }
      return {hardware,rows,method:'Native hardware, fixed camera/time/content/resolution/MSAA; only VOLUME_FS toggled. ABBA; 10 warm frames and 25 single-query complete frames per block. No per-draw queries. No physical-phone or battery claim.'};
     }
-    const fs=legacy?released:current,programs={actual:compile(fs),ref128:compile(fixedSteps(fs,128)),ref256:compile(fixedSteps(fs,256))};
+    const fs=legacy?released:current,programs={actual:compile(fs),ref128:compile(references[0]),ref256:compile(references[1])};
     // Render a scene-depth mask with actual texture coordinates. Five taps
     // exclude geometry silhouettes; CPU ROI never silently admits edges.
     const maskProgram=compile(`#version 300 es
@@ -95,7 +92,7 @@ void main(){float clear=1.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++)clear*=st
    }finally{
     renderer.volumeProgram=original;for(const p of owned)g.deleteProgram(p.p);if(maskFBO)g.deleteFramebuffer(maskFBO);if(maskTexture)g.deleteTexture(maskTexture);g.bindFramebuffer(g.FRAMEBUFFER,null);
    }
-  },{current,released,legacy,quick,perf,touch}));
+  },{current,released,legacy,quick,perf,touch,references}));
   await context.close();
  }finally{await browser.close();fs.mkdirSync(path.dirname(output),{recursive:true});fs.writeFileSync(output,JSON.stringify(report,null,2));}
  assert.deepEqual(report.errors,[]);assert(report.rows.length>0);

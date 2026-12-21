@@ -95,7 +95,7 @@ const oceanEncounters=(()=>{
    return {id:s.id,group,home:[x,y,z],span,count:s.count,floor,...size};
   });
  }
- function original(f){let b=baseline.get(f);if(!b){b={phase:f.phase,orbit:f.orbit};if(deepByUID.has(f.uid)||f.slopeHabitat)Object.assign(b,{home:f.home.slice(),center:f.center.slice(),homeYaw:f.homeYaw,radius:f.radius,habitatFloor:f.habitatFloor,habitatCeiling:f.habitatCeiling});baseline.set(f,b);}return b;}
+ function original(f){let b=baseline.get(f);if(!b){b={phase:f.phase,orbit:f.orbit};if(f.slot!==undefined){b.rad=f.rad;b.schoolOffset=f.schoolOffset;}if(deepByUID.has(f.uid)||f.slopeHabitat)Object.assign(b,{home:f.home.slice(),center:f.center.slice(),homeYaw:f.homeYaw,radius:f.radius,habitatFloor:f.habitatFloor,habitatCeiling:f.habitatCeiling});baseline.set(f,b);}return b;}
  function deepApply(f,b,sp,saved,protectedActor){
   const d=deepByUID.get(f.uid);if(!d||d.species!==sp.id)return;
   const before=f.home.slice();f.home=b.home.slice();f.center=b.center.slice();for(const key of ['homeYaw','radius','habitatFloor','habitatCeiling'])f[key]=b[key];
@@ -138,7 +138,26 @@ const oceanEncounters=(()=>{
   }
   for(const [key,members] of groups){const minimum=Math.min(members.length,Math.max(2,Math.ceil(members.length*.70))),count=minimum+Math.floor(value(seed,key,4)*(members.length-minimum+1));members.sort((a,b)=>value(seed,a.uid,5)-value(seed,b.uid,5));for(let i=count;i<members.length;i++)members[i].encounterPresent=false;}
   layout=schoolLayout(seed);let at=0;
-  for(let group=0;group<schools.length;group++){const site=layout[group];for(let k=0;k<schools[group].count&&at<shoal.length;k++,at++){const f=shoal[at],b=original(f);if(!site){delete f.schoolHome;delete f.schoolGroup;delete f.schoolSpan;delete f.schoolFloor;f.phase=b.phase;continue;}f.schoolHome=site.home;f.schoolGroup=group;f.schoolSpan=site.span;f.schoolFloor=site.floor;f.phase=b.phase+value(seed,f.uid,6)*Math.PI*2;f.encounterEpoch=seed;}}
+  for(let group=0;group<schools.length;group++){
+   const site=layout[group],school=schools[group],rotation=value(seed,school.id,6)*Math.PI*2;
+   for(let k=0;k<school.count&&at<shoal.length;k++,at++){
+    const f=shoal[at],b=original(f);
+    if(!site){
+     delete f.schoolHome;delete f.schoolGroup;delete f.schoolSpan;delete f.schoolFloor;
+     f.phase=b.phase;f.rad=b.rad;f.schoolOffset=b.schoolOffset;continue;
+    }
+    f.schoolHome=site.home;f.schoolGroup=group;f.schoolSpan=site.span;f.schoolFloor=site.floor;
+    // Each group gets the full disk instead of a slice of the 380-fish spiral.
+    // Keep the original golden angle spacing, with a small individual variation.
+    f.rad=Math.sqrt((k+.5)/school.count);
+    f.phase=b.phase+rotation+(value(seed,f.uid,6)-.5)*.036;
+    // Stagger successive slots above and below the midline. Their own
+    // vertical variation stays within the same verified body envelope.
+    const height=b.schoolOffset?.[1]||0;
+    f.schoolOffset=[0,height*.28+(k%2 ? .72 : -.72),0];
+    f.encounterEpoch=seed;
+   }
+  }
   if(typeof oceanSeasons!=='undefined')oceanSeasons.sync(true);
   if(typeof renderer!=='undefined'&&renderer){renderer.dirty=true;renderer.forceShadow=true;}
  }
