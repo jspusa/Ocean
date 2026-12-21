@@ -26,7 +26,7 @@ get('const variableDeepUIDs=new Set(["coelacanth-002","pelican_eel-001","pelican
 // v51 slope residents also own versioned routes. Their identity/scales/genes
 // remain invariant; slope-encounters.cjs verifies every allowed moved home.
 get('const variableEncounterUIDs=new Set([...variableDeepUIDs,...life.filter(f=>f.slopeHabitat).map(f=>f.uid)]);');
-const plain=x=>JSON.parse(JSON.stringify(x)),arrangement=()=>get('JSON.stringify({life:life.map(f=>[f.uid,f.home,f.center,f.phase,f.orbit,f.encounterPresent]),shoal:shoal.map(f=>[f.uid,f.phase,f.schoolHome,f.schoolGroup,f.schoolSpan])})'),identities=()=>get('JSON.stringify([...life,...decorLife,...shoal].map(f=>[f.uid,f.species,f.s,f.bioSeed,f.bioMorph,f.bioGenes,...(variableEncounterUIDs.has(f.uid)?[]:[f.home,f.center])]))'),initialIdentities=identities(),initialPhotos=JSON.stringify(c.persistent.photos);
+const plain=x=>JSON.parse(JSON.stringify(x)),arrangement=()=>get('JSON.stringify({life:life.map(f=>[f.uid,f.home,f.center,f.phase,f.orbit,f.encounterPresent]),shoal:shoal.map(f=>[f.uid,f.phase,f.rad,f.schoolOffset,f.schoolHome,f.schoolGroup,f.schoolSpan])})'),identities=()=>get('JSON.stringify([...life,...decorLife,...shoal].map(f=>[f.uid,f.species,f.s,f.bioSeed,f.bioMorph,f.bioGenes,...(variableEncounterUIDs.has(f.uid)?[]:[f.home,f.center])]))'),initialIdentities=identities(),initialPhotos=JSON.stringify(c.persistent.photos);
 let checks=0;function check(name,fn){fn();checks++;console.log('PASS '+name);}
 const dive=resume=>get('oceanFeatures.call("prepareDive",{resume:'+resume+',tour:false})');
 // Use production waypoint, storage writer/reader and voyage sanitization. Only
@@ -103,6 +103,32 @@ check('complete school envelopes clear actual rendered ground and structures in 
 });
 check('actual school motion stays inside those verified full-body envelopes without new randomness',()=>{
  const before=entropyCalls;for(const time of [0,3,30,120,500]){c.time=time;get('updateReefSchool(time)');const groups=get('oceanEncounters.snapshot().schools');for(const f of get('shoal')){const g=groups[f.schoolGroup];assert(Math.hypot(f.p[0]-g.home[0],f.p[2]-g.home[2])+.35<=g.horizontal+.0001);assert(Math.abs(f.p[1]-g.home[1])+.35<=g.vertical+.0001);assert.equal(api.overlaps(Array.from(f.p),.35),false,f.uid+' body intersects rock');}}assert.equal(entropyCalls,before);
+});
+check('each school fills its own footprint and avoids tightly stacked centres',()=>{
+ const before=entropyCalls,seed=get('oceanEncounters.snapshot().seed');
+ let stacked=0,seen=0,worstFill=0;
+ for(let i=1;i<=16;i++){
+  c.nextSeed=Math.imul(i,0x9e3779b9)>>>0;
+  get('voyage.state.features.encounters.seed=nextSeed;oceanEncounters.feature.reset();updateReefSchool(13)');
+  const fish=get('shoal');
+  for(let group=0;group<6;group++){
+   const members=fish.filter(f=>f.schoolGroup===group);
+   const inner=members.filter(f=>f.rad<=.5).length;
+   worstFill=Math.max(worstFill,Math.abs(inner/members.length-.25));
+   for(let j=0;j<members.length;j++){
+    const a=members[j].p;seen++;
+    for(let k=0;k<j;k++){
+     const b=members[k].p;
+     if((a[0]-b[0])**2+(a[1]-b[1])**2+(a[2]-b[2])**2<.075**2)stacked++;
+    }
+   }
+  }
+ }
+ c.nextSeed=seed;get('voyage.state.features.encounters.seed=nextSeed;oceanEncounters.feature.reset()');
+ console.log({stacked,seen,worstFill});
+ assert(worstFill<.04,'The inner half-radius should hold about a quarter of each group');
+ assert(stacked<seen*.01,'Fewer than one close pair per hundred actors');
+ assert.equal(entropyCalls,before);
 });
 check('64 independent saved seeds retain every school corridor without sampling new entropy',()=>{
  const before=entropyCalls,seed=get('oceanEncounters.snapshot().seed');for(let i=1;i<=64;i++){c.nextSeed=Math.imul(i,0x9e3779b9)>>>0;get('voyage.state.features.encounters.seed=nextSeed;oceanEncounters.feature.reset()');const s=plain(get('oceanEncounters.snapshot()'));assert.equal(s.schools.length,6);assert(s.schools.every(Boolean),'No authored habitat falls back into the central reef');for(const g of s.schools){assert(g.home[1]-g.vertical>=g.floor+.899);assert(g.home[1]+g.vertical<=-.75);}}

@@ -92,15 +92,25 @@ function renderer(options={}){
 }
 const geo=m=>({indexed:mesh,material:18,species:100,shadow:true,importedMaterial:m}),report={scope:'CPU source and mocked GPU ownership only; native shader compilation, visual fidelity, performance and real-device acceptance pending',engineSHA256:sha(source),validatorSHA256:sha(fs.readFileSync(__filename)),assetSHA256:sha(raw),normalization:{v49Commit,v49EngineSHA256:sha(v49),retiredScuteHelperSHA256:sha(retiredScuteHelper),approvedTurtleBranches,setupSurfaceProgramsSHA256:sha(v49Setup),cetaceanSetupSeams},checks:[]};
 function check(name,fn){try{report.checks.push({name,passed:true,detail:fn()});}catch(e){report.checks.push({name,passed:false,error:e.stack});}}
-check('all shader bytes and texture transactions remain exact outside pinned v45/v46/v50 seams',()=>{
- const names=[...baseline.matchAll(/const ([A-Z_]*(?:VS|FS|GLSL))=/g)].map(x=>x[1]);for(const name of names){const actual=vm.runInContext(name,cx),reference=vm.runInContext(name,old);assert.equal(name==='FS'?normalizeFragment(actual,reference):normalizeAbyssVertex(actual,reference),reference,name);}
+// Compare both complete water programs with exact reviewed hashes. Keep the
+// original byte checks for every shared optics helper and every fish shader.
+const waterHashes={
+ POINT_VS:['5bf42a567abe1886b56a485b1712f8ddeb5eea81ba1f18a4e044e6f67f908662','eff2140e78288cccf0507807dacf1cda84cd2d27294a3d5d07b0037febccf594'],
+ VOLUME_FS:['310fcfb2cda5f66a8ac7d4f7e8035518a4527bcb7ee42c6c2f87f25346899670','5745448410909d2d8720b97a4ccb57df5f10f979ff3d0256435851b4a4190511']
+};
+check('all shader bytes and texture transactions remain exact outside reviewed changes',()=>{
+ const names=[...baseline.matchAll(/const ([A-Z_]*(?:VS|FS|GLSL))=/g)].map(x=>x[1]);for(const name of names){
+  const actual=vm.runInContext(name,cx),reference=vm.runInContext(name,old);
+  if(Object.hasOwn(waterHashes,name))assert.deepEqual([sha(reference),sha(actual)],waterHashes[name],name);
+  else assert.equal(name==='FS'?normalizeFragment(actual,reference):normalizeAbyssVertex(actual,reference),reference,name);
+ }
  for(const [k,m]of [[0,1],[0,2],[0,3],[1,6],[0,12],[0,16],[0,17],[11,0],[3,3],[2,5]])for(const shader of ['VS','FS']){const actual=vm.runInContext(`surfaceShaderSource(${shader},${k},${m})`,cx),reference=vm.runInContext(`surfaceShaderSource(${shader},${k},${m})`,old);assert.equal(shader==='FS'?normalizeFragment(actual,reference):normalizeAbyssVertex(actual,reference),reference);}
  assert.equal(normalizeEntryTextures(Renderer.prototype.loadTextures.toString()),vm.runInContext('Renderer.prototype.loadTextures.toString()',old));
  // v47 shipped the 11th, abyss-only 10:0 variant. Preserve its whole v49 setup
  // after projecting only the explicit v54 12th, fragment-only 9:0 addition.
  assert.equal(normalizeCetaceanSetup(Renderer.prototype.setupSurfacePrograms.toString()),v49Setup);
  const currentImport=vm.runInContext('importedFishShaderSources()',cx),publishedImport=vm.runInContext('importedFishShaderSources()',previous);assert.equal(normalizeAbyssVertex(currentImport.vertex,publishedImport.vertex),publishedImport.vertex);assert.equal(normalizeFragment(currentImport.fragment,publishedImport.fragment),publishedImport.fragment);assert.equal(replaceOnce(vm.runInContext('importedFishShaderSources.toString()',cx),newVariance,oldVariance),vm.runInContext('importedFishShaderSources.toString()',previous));
- return {shaderStrings:names.length,specializedSources:20,entryTexturePromiseUnchanged:true,allowedChanges:['v58 device anisotropy cache','pinned material-5 body','exact v49 scute helper retirement','slot-5 name/wrap/aniso/max-mip literals','pinned kind10 species27/29/30 normal and skin branches','exact fragment-only kind9 material0 setup addition'],legacyProgramSetupExactPublishedV49:true,importedVertexOutsideDeadAbyssRigsExact:true,importedFragmentOutsideDeadTurtleBranchAndRetiredHelperExact:true};
+ return {shaderStrings:names.length,specializedSources:20,entryTexturePromiseUnchanged:true,allowedChanges:['v59 pinned point and volume programs','v58 device anisotropy cache','pinned material-5 body','exact v49 scute helper retirement','slot-5 name/wrap/aniso/max-mip literals','pinned kind10 species27/29/30 normal and skin branches','exact fragment-only kind9 material0 setup addition'],legacyProgramSetupExactPublishedV49:true,importedVertexOutsideDeadAbyssRigsExact:true,importedFragmentOutsideDeadTurtleBranchAndRetiredHelperExact:true};
 });
 check('narrow turtle normalization cannot hide fish, lighting, imported motion or loader changes',()=>{
  const fragment=vm.runInContext('FS',cx),reference=vm.runInContext('FS',old);
